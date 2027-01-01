@@ -1,5 +1,9 @@
 # DDO Strongbox release history
 
+## 0.1.0-beta.42
+
+- Merged pull request #31.
+
 - Correct 16 quest drops and 21 crafting or starter sources in the built-in catalog. Keep nine unverified sources unassigned.
 - Add 56 reviewed secondary quest links, including Gianthold loot and Ioun Stones. Group 70 chain rewards under their packs without attributing them to individual quests.
 
