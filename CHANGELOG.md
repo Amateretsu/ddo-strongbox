@@ -1,5 +1,11 @@
 # DDO Strongbox release history
 
+## 0.1.0-beta.32
+
+- Merged pull request #10.
+
+- Windows builds use a pinned compiler and verify both executables with a clean rebuild in CI.
+
 ## 0.1.0-beta.31
 
 - Merged pull request #8.

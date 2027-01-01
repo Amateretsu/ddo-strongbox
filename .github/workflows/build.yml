@@ -70,19 +70,38 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Test compiler selection and build failure paths
+        shell: powershell
+        run: ./tests/test_build.ps1
       - name: Build both executables and run regression tests
         timeout-minutes: 10
         env:
           RELEASE_TAG: ${{ needs.version.outputs.tag }}
         shell: pwsh
         run: |
-          $options = @{ Test = $true }
+          $options = @{ Test = $true; VerifyReproducible = $true }
           if ($env:RELEASE_TAG) {
             $options.Tag = $env:RELEASE_TAG
           } elseif ($env:GITHUB_REF_TYPE -eq 'tag') {
             $options.Tag = $env:GITHUB_REF_NAME
           }
           ./build.ps1 @options
+          $info = Get-Content -Raw dist/build-info.json | ConvertFrom-Json
+          if ($info.environment.revision -ne $env:GITHUB_SHA -or $info.environment.dirty -ne $false) {
+            throw 'Expected a clean build of the workflow revision'
+          }
+          if (!$info.verified.tests -or !$info.verified.reproducible) {
+            throw 'Missing verification results'
+          }
+      - name: Retain build diagnostics separately from release assets
+        uses: actions/upload-artifact@v7
+        with:
+          name: Strongbox-build-info
+          if-no-files-found: error
+          path: dist/build-info.json
       - name: Package matching source and notices
         shell: pwsh
         run: |

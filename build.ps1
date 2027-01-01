@@ -2,23 +2,44 @@
 param([string]$Tag = '', [switch]$Test, [switch]$Benchmark, [switch]$VerifyReproducible)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
+$manifest = 'dist/build-info.json'
+if (Test-Path -LiteralPath $manifest) { Remove-Item -LiteralPath $manifest -Force }
 $fx = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
+$framework = [ordered]@{}
 $refs = @('System.Windows.Forms','System.Drawing','mscorlib','System','System.Core','System.Xaml','System.Xml','System.Web.Extensions','WPF\WindowsBase','WPF\PresentationCore','WPF\PresentationFramework') | ForEach-Object {
     $file = Join-Path $fx "$_.dll"
     if (!(Test-Path $file)) {throw "Missing .NET Framework assembly $file"}
+    $framework["$_.dll"] = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
     "/r:$file"
 }
-$compiler = dotnet --list-sdks | ForEach-Object {
-    if ($_ -match '^(\d+\.\d+\.\d+) \[(.+)\]$' -and [version]$Matches[1] -ge [version]'8.0.0') {
-        Join-Path $Matches[2] "$($Matches[1])\Roslyn\bincore\csc.dll"
+if (!(Test-Path -LiteralPath global.json -PathType Leaf)) { throw 'Missing global.json. Restore the repository SDK pin.' }
+try { $policy = (Get-Content -Raw -LiteralPath global.json | ConvertFrom-Json).sdk }
+catch { throw "Invalid global.json. $($_.Exception.Message)" }
+$pin = $policy.version
+if ($pin -notmatch '^\d+\.\d+\.\d+$' -or $policy.rollForward -cne 'disable' -or
+    $policy.allowPrerelease -isnot [bool] -or $policy.allowPrerelease) {
+    throw 'Invalid global.json. Pin an exact stable SDK with rollForward disabled and allowPrerelease false.'
+}
+if (!(Get-Command dotnet -ErrorAction SilentlyContinue)) { throw "Install .NET SDK $pin (x64) on PATH. See README.md." }
+$installed = dotnet --list-sdks
+if ($LASTEXITCODE) { throw 'dotnet --list-sdks failed' }
+$sdk = $null
+foreach ($entry in $installed) {
+    if ($entry -match '^(\d+\.\d+\.\d+) \[(.+)\]$' -and $Matches[1] -eq $pin) {
+        $sdk = Join-Path $Matches[2] $pin
+        break
     }
-} | Select-Object -Last 1
-if (!$compiler -or !(Test-Path $compiler)) {throw 'Install a stable .NET SDK 8 or later.'}
-$sdk = Split-Path (Split-Path (Split-Path $compiler -Parent) -Parent) -Parent
+}
+if (!$sdk) { throw "Install .NET SDK $pin (x64). See README.md. Installed: $($installed -join ', ')" }
+$compiler = Join-Path $sdk 'Roslyn\bincore\csc.dll'
 $roslyn = Join-Path (Split-Path $compiler -Parent) 'Microsoft.CodeAnalysis.CSharp.dll'
+foreach ($file in $compiler,$roslyn) {
+    if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing compiler file $file. Reinstall SDK $pin." }
+}
+$selected = dotnet --version
+if ($LASTEXITCODE -or $selected -ne $pin) { throw "SDK resolution mismatch. Expected $pin, got $selected." }
 Write-Output "SDK $(Split-Path $sdk -Leaf), Roslyn $((Get-Item $roslyn).VersionInfo.ProductVersion)"
 Write-Output "Roslyn C# SHA-256 $((Get-FileHash $roslyn -Algorithm SHA256).Hash)"
-Write-Output "View.xaml SHA-256 $((Get-FileHash 'src/Viewer/View.xaml' -Algorithm SHA256).Hash)"
 $viewerSources = @(
     'src/Viewer/Inventory/Cache.cs'
     'src/Viewer/Filters/Rules.cs'
@@ -59,13 +80,36 @@ $converterSources = @(
     'src/Converter/Converter.cs'
     'src/Shared/Version.cs'
 )
-$icon = "/win32icon:assets/Strongbox.ico"
+$inputs = $viewerSources + $converterSources + @('assets/Strongbox.ico','src/Viewer/View.xaml','build.ps1','global.json','CHANGELOG.md')
+$checks = @()
+if ($Test) { $checks += 'tests/InventoryTests.cs','tests/FeatureTests.cs' }
+if ($Benchmark) { $checks += 'tests/Benchmarks.cs' }
+$files = [ordered]@{}
+foreach ($relative in (($inputs + $checks) | Sort-Object -Unique)) {
+    if (!(Test-Path -LiteralPath $relative -PathType Leaf)) {
+        $targets = @()
+        if ($relative -in $viewerSources -or $relative -eq 'src/Viewer/View.xaml') { $targets += 'viewer' }
+        if ($relative -in $converterSources) { $targets += 'converter' }
+        if ($relative -in $checks) { $targets += 'verification' }
+        if (!$targets) { $targets = 'viewer and converter' }
+        throw "Missing input $relative for $($targets -join ' and ')"
+    }
+    $files[$relative] = (Get-FileHash -LiteralPath $relative -Algorithm SHA256).Hash
+}
+foreach ($source in Get-ChildItem -LiteralPath src -File -Filter '*.cs' -Recurse -Force) {
+    $relative = $source.FullName.Substring($PSScriptRoot.Length + 1).Replace('\','/')
+    if ($relative -notin $inputs) { throw "Unlisted production source: $relative. Check build.ps1 and .gitignore." }
+}
+Write-Output "View.xaml SHA-256 $($files['src/Viewer/View.xaml'])"
+$common = @('/nologo','/nostdlib','/deterministic+','/optimize+','/target:winexe','/win32icon:assets/Strongbox.ico')
+$viewerFlags = $common + '/resource:src/Viewer/View.xaml,View.xaml'
+$converterFlags = $common + '/define:CONVERTER'
 New-Item -ItemType Directory -Path dist -Force | Out-Null
 $exe = 'dist\DDO-Strongbox.exe'
-dotnet $compiler /nologo /nostdlib /deterministic+ /optimize+ @refs /target:winexe $icon "/out:$exe" /resource:src/Viewer/View.xaml,View.xaml @viewerSources
+dotnet $compiler @viewerFlags @refs "/out:$exe" @viewerSources
 if ($LASTEXITCODE) {throw 'Compilation failed'}
 $converter = 'dist\DDO-Strongbox-Catalog-Converter.exe'
-dotnet $compiler /nologo /nostdlib /deterministic+ /optimize+ @refs /define:CONVERTER /target:winexe $icon "/out:$converter" @converterSources
+dotnet $compiler @converterFlags @refs "/out:$converter" @converterSources
 if ($LASTEXITCODE) {throw 'Converter compilation failed'}
 $info = (Get-Item $exe).VersionInfo
 $version = $info.ProductVersion
@@ -87,7 +131,6 @@ if ($VerifyReproducible) {
     $name = 'rebuild-' + [guid]::NewGuid().ToString('N')
     $stage = (New-Item -ItemType Directory -Path (Join-Path $parent $name)).FullName
     try {
-        $inputs = $viewerSources + $converterSources + @('assets/Strongbox.ico','src/Viewer/View.xaml','build.ps1','CHANGELOG.md')
         foreach ($relative in ($inputs | Sort-Object -Unique)) {
             $target = Join-Path $stage $relative
             New-Item -ItemType Directory -Force -Path (Split-Path $target -Parent) | Out-Null
@@ -99,7 +142,7 @@ if ($VerifyReproducible) {
         foreach ($binary in @($exe,$converter)) {
             $first = (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash
             $second = (Get-FileHash -LiteralPath (Join-Path $stage $binary) -Algorithm SHA256).Hash
-            if ($first -cne $second) { throw "Clean build differs for $binary" }
+            if ($first -cne $second) { throw "Clean build differs for $binary. Original $first, rebuilt $second" }
             Write-Output "Reproduced $binary ($first)"
         }
     } finally {
@@ -123,3 +166,38 @@ if ($Benchmark) {
     & ".\$bench"
     if ($LASTEXITCODE) {throw 'Inventory benchmarks failed'}
 }
+
+# Archives and the staged rebuild must never report an enclosing repository's HEAD.
+$revision = $dirty = $null
+if ((Test-Path -LiteralPath .git) -and (Get-Command git -ErrorAction SilentlyContinue)) {
+    $head = git rev-parse --verify HEAD
+    if (!$LASTEXITCODE) {
+        $revision = $head
+        $changes = git status --porcelain
+        if (!$LASTEXITCODE) { $dirty = [bool]$changes }
+    }
+}
+$report = [ordered]@{
+    environment = [ordered]@{
+        revision = $revision
+        dirty = $dirty
+        windows = [Environment]::OSVersion.Version.ToString()
+        image = $env:ImageOS
+        imageVersion = $env:ImageVersion
+        powershell = $PSVersionTable.PSVersion.ToString()
+        architecture = $env:PROCESSOR_ARCHITECTURE
+    }
+    compiler = [ordered]@{
+        sdk = $pin
+        roslyn = (Get-Item -LiteralPath $roslyn).VersionInfo.ProductVersion
+        cscSHA256 = (Get-FileHash -LiteralPath $compiler -Algorithm SHA256).Hash
+        csharpSHA256 = (Get-FileHash -LiteralPath $roslyn -Algorithm SHA256).Hash
+        codeAnalysisSHA256 = (Get-FileHash -LiteralPath (Join-Path (Split-Path $compiler) 'Microsoft.CodeAnalysis.dll') -Algorithm SHA256).Hash
+    }
+    frameworkSHA256 = $framework
+    filesSHA256 = $files
+    viewer = [ordered]@{ flags = $viewerFlags; sources = $viewerSources; sha256 = $hash }
+    converter = [ordered]@{ flags = $converterFlags; sources = $converterSources; sha256 = $converterHash }
+    verified = [ordered]@{ reproducible = [bool]$VerifyReproducible; tests = [bool]$Test; benchmark = [bool]$Benchmark }
+}
+$report | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifest -Encoding utf8

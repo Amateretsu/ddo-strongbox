@@ -43,7 +43,9 @@
 !/assets/
 !/assets/Strongbox.ico
 !/build.ps1
+!/global.json
 !/tests/
+!/tests/test_build.ps1
 !/tests/InventoryTests.cs
 !/tests/FeatureTests.cs
 !/tests/Benchmarks.cs
