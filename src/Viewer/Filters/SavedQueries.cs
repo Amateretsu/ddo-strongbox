@@ -145,7 +145,7 @@ partial class View {
  void Save(){
   if(db==null)return;
   if(blocked){MessageBox.Show(w,"Check queries.json before saving. The original file is protected.","DDO Strongbox");return;}
-  if(!query.Root.Valid(lists)){MessageBox.Show(w,"Complete each rule before saving.","DDO Strongbox");return;}
+  if(!query.Root.Valid(lists,library)){MessageBox.Show(w,"Complete each rule before saving.","DDO Strongbox");return;}
   var panel=new StackPanel{Margin=new Thickness(20)};
   var dialog=new Window{Foreground=Theme.Brush("Ink"),Owner=w,Resources=w.Resources,Title="Save query",WindowStartupLocation=WindowStartupLocation.CenterOwner,SizeToContent=SizeToContent.Height,Width=440,ResizeMode=ResizeMode.NoResize,Content=panel,FontSize=14,Background=Theme.Brush("Paper")};
   panel.Children.Add(Caption("Query name"));

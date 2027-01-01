@@ -15,6 +15,7 @@ class EffectPicker:ToggleButton {
  readonly TextBlock title=new TextBlock{TextTrimming=TextTrimming.CharacterEllipsis};
  string[] options;
  readonly string subject;
+ readonly EffectCatalog catalog;
  internal string SelectedItem {get;private set;}
  internal int SelectedIndex=>Array.IndexOf(options,SelectedItem);
  internal void SetChoices(string[] list,string previous){
@@ -23,7 +24,8 @@ class EffectPicker:ToggleButton {
  }
  readonly Action<string> changed;
  readonly TextBlock hint=new TextBlock{Margin=new Thickness(9,5,9,4),Foreground=Theme.Brush("Muted")};
- public EffectPicker(string[] values,string selected,Action<string> set,ResourceDictionary resources,string subject="effects"){
+ public EffectPicker(string[] values,string selected,Action<string> set,ResourceDictionary resources,string subject="effects",EffectCatalog catalog=null){
+  this.catalog=catalog;
   this.subject=subject;
   System.Windows.Automation.AutomationProperties.SetName(Search,"Search "+subject);
   Resources=resources;Foreground=Theme.Brush("Ink");
@@ -72,7 +74,7 @@ class EffectPicker:ToggleButton {
  }
  void Narrow(){
   string term=Search.Text.Trim().Replace('’','\'');
-  var matches=subject=="effects"&&term.Length>0?EffectCatalog.AliasMatches(term):null;
+  var matches=term.Length>0?catalog?.AliasMatches(term):null;
   var selection=options.Where(n=>term.Length==0||matches?.Contains(n)==true||n.Replace('’','\'').IndexOf(term,StringComparison.OrdinalIgnoreCase)>=0)
     .OrderBy(n=>string.Equals(n,term,StringComparison.OrdinalIgnoreCase)?0:n.StartsWith(term,StringComparison.OrdinalIgnoreCase)?1:2).ThenBy(n=>term.Length==0?0:n.Length).ToArray();
   Choices.ItemsSource=selection;

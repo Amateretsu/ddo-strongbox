@@ -38,7 +38,7 @@ partial class View {
   filteredCount=0;
   // Walk the pre-sorted snapshot once. Keep exact names first within each rank.
   foreach(var x in ordered){
-   if(!(quickMode?query.InScope(x)&&QuickAccept(x):query.Accept(x)))continue;
+   if(!(quickMode?query.InScope(x)&&QuickAccept(x):query.Accept(x,library)))continue;
    bool excluded=hidden.Contains(x.Category)&&!Exempt(x);
    if(!excluded)filteredCount++;
    if(term.Length!=0&&x.SearchName.IndexOf(term,StringComparison.OrdinalIgnoreCase)<0)continue;
@@ -55,7 +55,7 @@ partial class View {
  bool updatingGrid;
  void Filter(bool nameOnly=false){
   if(busy||db==null)return;
-  bool valid=quickMode||query.Root.Valid(lists);
+  bool valid=quickMode||query.Root.Valid(lists,library);
   int count=last.Keys.Count(r=>r.Children==null);
   Get<TextBlock>("RuleCount").Text=quickMode?QuickSummary():!valid?"Incomplete rules":count==0?"No rules":count==1?"1 active rule":count+" active rules";
   IndicateRules();

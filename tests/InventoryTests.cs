@@ -125,7 +125,7 @@ partial class View {
    {""Name"":""Unspecified"",""TreasureType"":""Random""}]");
   Write("A","account",@"""SharedBank"":{""Items"":{""1"":{""Name"":""Bank"",""TreasureType"":""Named"",""Quantity"":null}}}");
   var qty=new Cache().Rows.ToDictionary(x=>x.Name);
-  Check(qty["Single"].Quantity==1&&qty["Bank"].Quantity==1&&Rule.Make("Quantity","1").Accept(qty["Single"],false),
+  Check(qty["Single"].Quantity==1&&qty["Bank"].Quantity==1&&Rule.Make("Quantity","1").Accept(qty["Single"],false,new EffectCatalog(root)),
    "Named loot defaults to one in inventory, banks and filters");
   Check(qty["Empty"].Quantity==0&&qty["Stack"].Quantity==12&&qty["Unspecified"].Quantity==null,
    "Explicit counts and unknown random loot quantities are preserved");
@@ -183,11 +183,11 @@ partial class View {
    Scenario("Feature setup");
    view.CheckFeatures(Path.Combine(root,"Feature tests"));
    Scenario("Local files");CheckLocalFiles(Path.Combine(root,"File tests"));
-   RunPartialReads(root,view.library);
+   RunPartialReads(root);
   }
   finally{view.w.Close();}
  }
- internal static void RunPartialReads(string root,EffectCatalog previous=null){
+ internal static void RunPartialReads(string root){
   Scenario("Partial reads");
   string original=Cache.Root;
   var view=new View{profileFolder=Directory.CreateDirectory(Path.Combine(root,"Partial profile")).FullName};
@@ -197,7 +197,6 @@ partial class View {
    view.CheckPartialReads();
   }finally{
    Cache.Root=original;
-   EffectCatalog.Activate(previous);
    view.w.Close();
   }
  }
@@ -342,10 +341,10 @@ partial class View {
   reloadCoverage=()=>{reloadCoverage=null;throw new IOException("Simulated presentation failure");};
   failed=false;
   try{Load(new Cache(),file);}catch(IOException){failed=true;}
-  Check(failed&&inventoryState==original&&!busy&&!adjusting&&EffectCatalog.Canonical("Strength")=="Strength"&&
+  Check(failed&&inventoryState==original&&!busy&&!adjusting&&library.Canonical("Strength")=="Strength"&&
    grid.Items.Cast<Item>().All(x=>db.Rows.Contains(x)),"Presentation failure restores inventory, aliases and filters");
   Load(new Cache(),file);
-  Check(inventoryState!=original&&EffectCatalog.Canonical("Strength")=="Wisdom"&&drops.Count==1,
+  Check(inventoryState!=original&&library.Canonical("Strength")=="Wisdom"&&drops.Count==1,
    "Successful retry publishes new data and aliases together");
   refreshing=true;
   Check(Refresh().IsCompleted&&w.IsEnabled,"Concurrent refresh is ignored");
@@ -390,7 +389,7 @@ partial class View {
    Check(ReadQueries()==null,"Read nested "+presence+" account query");
    Apply(PrepareQuery("Dormant",m=>throw new Exception("Presence needs no confirmation")),"Dormant");
    OperatorBox().SelectedItem=presence=="is present"?"is":"is not";
-   Check(string.IsNullOrEmpty(AccountBox().Text)&&!query.Root.Valid(lists)&&grid.Items.Count==0&&
+   Check(string.IsNullOrEmpty(AccountBox().Text)&&!query.Root.Valid(lists,library)&&grid.Items.Count==0&&
     saved["Dormant"].Root.Children.Single().Children.Single().Value=="Test / 2",
     "Editing "+presence+" requires a fresh account selection and leaves the saved number alone");
    var choice=AccountBox();choice.ApplyTemplate();choice.SelectedItem="Test / 2";
@@ -420,10 +419,10 @@ partial class View {
   Apply(confirmed,"Old");
   Load(new Cache(),file);
   Check(query.World=="Test / 3"&&query.Root.AccountRules().Single().Value=="Test / 3"&&
-   db.Rows.Single(query.Accept).AccountKey==confirmed.AccountKey&&grid.Items.Count==1,
+   db.Rows.Single(x=>query.Accept(x,library)).AccountKey==confirmed.AccountKey&&grid.Items.Count==1,
    "Active scope and nested rule follow the account after ordinal changes");
   var restored=PrepareQuery("Old",m=>false);
-  Check(restored.World=="Test / 3"&&db.Rows.Single(restored.Accept).World=="Test / 3","Saved scope follows reordered account");
+  Check(restored.World=="Test / 3"&&db.Rows.Single(x=>restored.Accept(x,library)).World=="Test / 3","Saved scope follows reordered account");
   var missing=new Cache();missing.Accounts.Remove("Test / 3");missing.Rows.RemoveAll(x=>x.World=="Test / 3");
   Load(missing,file);
   Check(query.World.EndsWith(MissingAccount)&&!db.Rows.Any(query.InScope)&&grid.Items.Count==0,
@@ -431,7 +430,7 @@ partial class View {
   OperatorBox().SelectedItem="is present";
   OperatorBox().SelectedItem="is";
   Check(AccountBox().Text=="Test / 3"+MissingAccount&&NestedAccount().AccountKey==confirmed.AccountKey&&
-   !query.Root.Valid(lists)&&grid.Items.Count==0,"Reactivated missing account stays unavailable");
+   !query.Root.Valid(lists,library)&&grid.Items.Count==0,"Reactivated missing account stays unavailable");
   Load(new Cache(),file);
   Check(query.World=="Test / 3"&&grid.Items.Count==1&&AccountBox().Text=="Test / 3","Returning account reconnects");
   Apply(new Query(),null);

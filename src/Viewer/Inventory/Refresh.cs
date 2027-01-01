@@ -52,7 +52,6 @@ partial class View {
    Present(next,updated);
   }catch{
    inventoryState=previous;query=previousQuery;
-   EffectCatalog.Activate(library);
    if(db!=null)Present(previous,previousQuery,low,high);
    else{grid.ItemsSource=null;Get<Button>("Notes").IsEnabled=false;}
    throw;
@@ -60,7 +59,6 @@ partial class View {
  }
  void Present(InventoryState state,Query activeQuery,double? low=null,double? high=null){
   busy=true;inventoryState=state;
-  EffectCatalog.Activate(library);
   imageCache.Clear();
   Get<Button>("Notes").IsEnabled=true;
   ExclusionCounts(db.Rows);

@@ -68,7 +68,7 @@ partial class View {
    else{
     line.Children.Add(Pick(Fields.Builder.Union(new[]{r.Field}),r.Field,157,v=>{r.ChangeField(v);Draw();}));
     if(r.Effect){
-     line.Children.Add(new EffectPicker(lists["Effect"],EffectCatalog.Canonical(r.Value),v=>{r.Value=v;Filter();},w.Resources));
+     line.Children.Add(new EffectPicker(lists["Effect"],library.Canonical(r.Value),v=>{r.Value=v;Filter();},w.Resources,catalog:library));
      var types=Pick(Bonus.Types,r.BonusType,145,v=>{r.BonusType=v;Filter();});
      types.ToolTip="Bonus type / All includes unknown types";
      System.Windows.Automation.AutomationProperties.SetName(types,"Bonus type");

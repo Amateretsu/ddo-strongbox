@@ -48,7 +48,6 @@ partial class View {
     string alias=reset||Fields.Equal(selected.Name,wanted)?null:wanted;
     library.Change(selected.Name,alias,reset||type.SelectedIndex<=0?null:(string)type.SelectedItem);
     library.Build(db.Rows,localCatalog);
-    EffectCatalog.Activate(library);
     lists["Effect"]=library.Names;
     Draw();ReloadComparisons();Update();
     status.Text=reset?"Restored automatic mapping":"Saved locally";
@@ -65,7 +64,7 @@ partial class View {
    wanted=change?.Alias??entry.Name;
    heading.Text=entry.Name+"   /   "+entry.Origin;
    var options=new[]{entry.Name}.Concat(library.Names).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-   target.Content=new EffectPicker(options,wanted,v=>{wanted=v;status.Text="";},w.Resources);
+   target.Content=new EffectPicker(options,wanted,v=>{wanted=v;status.Text="";},w.Resources,catalog:library);
    type.SelectedIndex=0;
    if(change?.Type!=null)type.SelectedItem=change.Type;
    resetButton.IsEnabled=entry.Local&&library.Error==null;save.IsEnabled=library.Error==null;

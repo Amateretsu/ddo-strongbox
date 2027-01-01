@@ -51,7 +51,7 @@ public class Query {
  public bool Gems {get;set;}=true;
  public Rule Root {get;set;}=Rule.Group(false);
  public bool InScope(Item x)=> (AccountKey!=null?AccountKey==x.AccountKey:World==null||World==x.World)&&(Owner==null||Owner==x.Owner)&&(Place==null||Place==x.Location);
- public bool Accept(Item x)=>InScope(x)&&Root.Accept(x,Gems);
+ internal bool Accept(Item x,EffectCatalog catalog)=>InScope(x)&&Root.Accept(x,Gems,catalog);
 }
 public class Rule {
  public List<Rule> Children {get;set;}
@@ -116,36 +116,36 @@ public class Rule {
    return false;
   }
  }
- public bool Valid(Dictionary<string,string[]> lists){
-  if(Children!=null)return Children.All(c=>c.Valid(lists));
+ internal bool Valid(Dictionary<string,string[]> lists,EffectCatalog catalog){
+  if(Children!=null)return Children.All(c=>c.Valid(lists,catalog));
   if(!Fields.Names.Contains(Field)||!Ops().Contains(Op))return false;
   if(Effect&&!Bonus.Types.Contains(BonusType))return false;
   if(NoValue)return true;
   if(Numeric)return int.TryParse(Value,out int n)&&n>=0;
-  return lists[Field].Any(s=>Fields.Equal(s,Effect?EffectCatalog.Canonical(Value):Value))&&(!NeedsRank||(int.TryParse(Amount,out int a)&&a>=0));
+  return lists[Field].Any(s=>Fields.Equal(s,Effect?catalog.Canonical(Value):Value))&&(!NeedsRank||(int.TryParse(Amount,out int a)&&a>=0));
  }
- public bool Match(Bonus b)=>Fields.Equal(EffectCatalog.Canonical(Value),b.Label)&&(BonusType=="All"||b.Type==BonusType)&&(!NeedsRank||b.Value.HasValue&&Fields.Compare(b.Value.Value,Op,int.Parse(Amount)));
+ internal bool Match(Bonus b,EffectCatalog catalog)=>Fields.Equal(catalog.Canonical(Value),b.Label)&&(BonusType=="All"||b.Type==BonusType)&&(!NeedsRank||b.Value.HasValue&&Fields.Compare(b.Value.Value,Op,int.Parse(Amount)));
  public IEnumerable<Rule> PositiveEffects(){
   if(Children==null){if(Effect&&Op!="absent")yield return this;yield break;}
   foreach(var c in Children)foreach(var e in c.PositiveEffects())yield return e;
  }
- bool MatchesAny(Bonus[] bonuses){
-  foreach(var b in bonuses)if(Match(b))return true;
+ bool MatchesAny(Bonus[] bonuses,EffectCatalog catalog){
+  foreach(var b in bonuses)if(Match(b,catalog))return true;
   return false;
  }
- public bool Accept(Item x,bool gems){
+ internal bool Accept(Item x,bool gems,EffectCatalog catalog){
   if(Children!=null){
    bool anyActive=false;
    foreach(var r in Children){
     if(!r.Active)continue;
     anyActive=true;
-    if(r.Accept(x,gems)==Any)return Any;
+    if(r.Accept(x,gems,catalog)==Any)return Any;
    }
    return !anyActive||!Any;
   }
   if(Effect){
 
-   bool found=MatchesAny(x.Built)||(gems&&MatchesAny(x.Slotted));
+   bool found=MatchesAny(x.Built,catalog)||(gems&&MatchesAny(x.Slotted,catalog));
    return Op=="absent"?!found:found;
   }
   if(Numeric){
