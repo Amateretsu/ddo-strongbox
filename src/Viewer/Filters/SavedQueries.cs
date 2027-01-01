@@ -47,39 +47,21 @@ partial class View {
   if(warning!=null)MessageBox.Show(warning,"DDO Strongbox");
  }
  // Re-resolve labels after folder order changes. Never reuse an ordinal for an absent key.
- const string MissingAccount=" (unavailable)";
- static string AccountLabel(Cache cache,string label,string key){
-  if(key==null||label==null)return label;
-  return cache.Accounts.FirstOrDefault(pair=>pair.Value==key).Key??
-   (label.EndsWith(MissingAccount,StringComparison.Ordinal)?label:label+MissingAccount);
- }
- static void ResolveAccounts(Query q,Cache cache){
-  if(q.World!=null)q.World=AccountLabel(cache,q.World,q.AccountKey);
-  // Presence rules hide their value until the operator changes. Keep confirmed
-  // labels current, but never offer an unconfirmed number as a default.
-  foreach(var r in q.Root.AccountRules()){
-   if(r.AccountKey!=null)r.Value=AccountLabel(cache,r.Value,r.AccountKey);
-   else if(r.NoValue)r.Value="";
-  }
- }
  Query PrepareQuery(string name,Func<string,bool> confirm){
   var q=Copy(saved[name]);
-  var rules=q.Root.AccountRules().Where(r=>!r.NoValue&&r.AccountKey==null).ToList();
-  var legacy=rules.Select(r=>r.Value).ToList();
-  if(q.World!=null&&q.AccountKey==null)legacy.Add(q.World);
-  foreach(var label in legacy.Distinct(StringComparer.OrdinalIgnoreCase)){
-   if(!db.Accounts.TryGetValue(label,out var key)){
+  foreach(var label in q.LegacyLabels()){
+   var key=db.KeyForLabel(label);
+   if(key==null){
     MessageBox.Show(w,"The saved account "+label+" is unavailable. Refresh when its cache is available.","Saved query");
     return null;
    }
-   var owners=db.Rows.Where(x=>x.AccountKey==key&&x.Owner!=null).Select(x=>x.Owner).Distinct().OrderBy(x=>x).Take(5);
+   var owners=db.PreviewOwners(key);
    if(!confirm("This older query uses "+label+". Account numbers can change. Use the current match?"+
       "\nCharacters: "+string.Join(", ",owners.DefaultIfEmpty("None cached"))+
       "\nSave the query to remember this account."))return null;
-   if(Fields.Equal(q.World,label)&&q.AccountKey==null)q.AccountKey=key;
-   foreach(var rule in rules.Where(r=>Fields.Equal(r.Value,label)))rule.AccountKey=key;
+   q.ConfirmAccount(label,key);
   }
-  ResolveAccounts(q,db);
+  q.ResolveAccounts(db);
   return q;
  }
  void Store(string name,Query q){
@@ -145,7 +127,7 @@ partial class View {
  void Save(){
   if(db==null)return;
   if(blocked){MessageBox.Show(w,"Check queries.json before saving. The original file is protected.","DDO Strongbox");return;}
-  if(!query.Root.Valid(lists)){MessageBox.Show(w,"Complete each rule before saving.","DDO Strongbox");return;}
+  if(!query.Root.Valid(lists,library)){MessageBox.Show(w,"Complete each rule before saving.","DDO Strongbox");return;}
   var panel=new StackPanel{Margin=new Thickness(20)};
   var dialog=new Window{Foreground=Theme.Brush("Ink"),Owner=w,Resources=w.Resources,Title="Save query",WindowStartupLocation=WindowStartupLocation.CenterOwner,SizeToContent=SizeToContent.Height,Width=440,ResizeMode=ResizeMode.NoResize,Content=panel,FontSize=14,Background=Theme.Brush("Paper")};
   panel.Children.Add(Caption("Query name"));

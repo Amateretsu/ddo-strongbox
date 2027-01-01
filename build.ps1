@@ -54,6 +54,7 @@ $viewerSources = @(
     'src/Viewer/Collector.cs'
     'src/Viewer/Inventory/Comparisons.cs'
     'src/Viewer/Filters/InventoryFilter.cs'
+    'src/Viewer/Filters/InventoryMatches.cs'
     'src/Viewer/Filters/RuleBuilder.cs'
     'src/Viewer/Filters/SavedQueries.cs'
     'src/Viewer/Effects/Bonus.cs'

@@ -22,6 +22,7 @@ partial class View {
   Scenario("Rules");CheckRules();
   Scenario("Rule boundaries");CheckRuleBoundaries();
   Scenario("Rule field editing");CheckFieldEditing(root);
+  CheckContracts();
   Scenario("Filtering");CheckFiltering(root);
   Scenario("Views");CheckViews();
   Scenario("Converter");CheckConversion(root);
@@ -174,7 +175,7 @@ partial class View {
   var ring=Gear("Ring",9,"Insightful Strength +5","Mythic Weapon Boost +2");
   var belt=Gear("Belt",4);
   const string world="Server / 1";
-  string key=cache.Accounts[world];
+  string key=cache.KeyForLabel(world);
   ring.AccountKey=belt.AccountKey=key;
   cache.Rows.AddRange(new[]{ring,belt});
   Load(cache,Path.Combine(root,"optional.json"));
@@ -191,7 +192,7 @@ partial class View {
     layout+" ranked effect shows only Ring");
    Picker(effect,"Minimum level").SelectedItem="Minimum level";
    Check(Blank(effect,"Minimum level","is")&&Controls<TextBox>(last[effect]).Single().Text==""&&
-    !query.Root.Valid(lists)&&grid.Items.Count==0&&Get<TextBlock>("RuleCount").Text=="Incomplete rules",
+    !query.Root.Valid(lists,library)&&grid.Items.Count==0&&Get<TextBlock>("RuleCount").Text=="Incomplete rules",
     layout+" numeric switch clears the rank and shows incomplete results");
    Picker(effect,"Effect").SelectedItem="Effect";
    Check(Blank(effect,"Effect","any rank")&&Equals(Picker(effect,"Present").SelectedItem,"Present")&&
@@ -219,7 +220,7 @@ partial class View {
   Picker(leaf,"is present").SelectedItem="is present";
   Check(leaf.AccountKey==key&&leaf.Value==world,"Operator-only change keeps hidden account data");
   Picker(leaf,"Minimum level").SelectedItem="Minimum level";
-  Check(Blank(leaf,"Minimum level","is")&&!query.Root.Valid(lists)&&grid.Items.Count==0&&
+  Check(Blank(leaf,"Minimum level","is")&&!query.Root.Valid(lists,library)&&grid.Items.Count==0&&
    bytes.SequenceEqual(File.ReadAllBytes(QueriesFile)),"Incomplete numeric edit leaves saved bytes unchanged");
   Apply(PrepareQuery("Original",m=>false),"Original");
   group=query.Root.Children.Single();
@@ -231,7 +232,7 @@ partial class View {
    "Field change clears only the leaf identity and preserves scope, siblings and original");
   var editor=Controls<ComboBox>(last[leaf]).Single(b=>b.IsEditable);
   editor.ApplyTemplate();editor.SelectedItem="Belt";
-  Check(query.Root.Valid(lists)&&grid.Items.Cast<Item>().SequenceEqual(new[]{belt}),"Completed edit matches Belt");
+  Check(query.Root.Valid(lists,library)&&grid.Items.Cast<Item>().SequenceEqual(new[]{belt}),"Completed edit matches Belt");
   var expected=serializer.Serialize(query);
   Store("Edited",query);
   Check(ReadQueries()==null,"Reopen both saved queries");
@@ -243,7 +244,7 @@ partial class View {
  void CheckRuleBoundaries(){
   var levels=new[]{Gear("Below",8),Gear("Exact",9),Gear("Above",10),Gear("Unknown",null)};
   var ceiling=Rule.Make("Minimum level","9","at most");
-  Check(levels.Where(x=>ceiling.Accept(x,true)).Select(x=>x.Name).SequenceEqual(new[]{"Below","Exact"}),
+  Check(levels.Where(x=>ceiling.Accept(x,true,library)).Select(x=>x.Name).SequenceEqual(new[]{"Below","Exact"}),
    "Upper bound includes equality and excludes unknown levels");
 
   // The same account label now belongs to another copy of the same item.
@@ -252,24 +253,24 @@ partial class View {
   var reused=Gear("Ring",9);
   reused.AccountKey="other";
   var scoped=new Query{World="Server / 1",AccountKey="original"};
-  Check(scoped.Accept(moved)&&!scoped.Accept(reused),"Stable account key wins over a reused display label");
+  Check(scoped.Accept(moved,library)&&!scoped.Accept(reused,library),"Stable account key wins over a reused display label");
   var other=Gear("Ring",9);
   other.Owner="Other";
   var owner=new Query{Owner="Tester"};
-  Check(owner.Accept(reused)&&!owner.Accept(other),"Owner excludes other characters with identical gear");
+  Check(owner.Accept(reused,library)&&!owner.Accept(other,library),"Owner excludes other characters with identical gear");
 
   var either=Rule.Group(true,Rule.Group(false),Rule.Make("Item name","Exact"));
-  Check(either.Accept(levels[1],true)&&!either.Accept(levels[0],true),
+  Check(either.Accept(levels[1],true,library)&&!either.Accept(levels[0],true,library),
    "Empty subgroup cannot satisfy Match any");
 
   var lower=Rule.Make("Mythic boost","","+1 / +2");
-  Check(lower.Accept(Gear("Lower",9,"Mythic Weapon Boost +2"),true)&&
-   !lower.Accept(Gear("Higher",9,"Mythic Weapon Boost +3"),true),"Lower Mythic band excludes +3");
+  Check(lower.Accept(Gear("Lower",9,"Mythic Weapon Boost +2"),true,library)&&
+   !lower.Accept(Gear("Higher",9,"Mythic Weapon Boost +3"),true,library),"Lower Mythic band excludes +3");
 
   var outside=Rule.Make("Expansion / pack","Vale","is not");
   var mapped=Gear("Mapped",9);
   mapped.Packs.Add("Sharn");
-  Check(outside.Accept(mapped,true),"Negative pack filter accepts a known different pack");
+  Check(outside.Accept(mapped,true,library),"Negative pack filter accepts a known different pack");
  }
  void CheckRules(){
   var strength=Bonus.Read("Insightful Strength +4");
@@ -285,30 +286,30 @@ partial class View {
   item.AugmentSlots.Add(new Socket{Effect=new Effect{Name="Diamond of Constitution +5",
    SubEffects=new List<Effect>{new Effect{Name="Quality Intelligence +1"}}}});
   item.Prepare("Server / 1","Tester","Inventory");
-  Check(Nested().Accept(item,true)&&!Nested().Accept(Gear("Band",8,"Insightful Strength +4"),true),
+  Check(Nested().Accept(item,true,library)&&!Nested().Accept(Gear("Band",8,"Insightful Strength +4"),true,library),
    "Nested Match any stays constrained by parent Match all");
-  Check(Nested().Accept(Gear("Band",9,"Insightful Dexterity +1"),true)&&!Nested().Accept(Gear("Band",9,"Dexterity +1"),true),
+  Check(Nested().Accept(Gear("Band",9,"Insightful Dexterity +1"),true,library)&&!Nested().Accept(Gear("Band",9,"Dexterity +1"),true,library),
    "Second branch accepts only the requested type");
-  Check(Rule.Make("Effect","Strength","at least","4","Quality").Accept(item,true)&&
-   !Rule.Make("Effect","Strength","above","4").Accept(item,true),"Inclusive and exclusive numeric thresholds");
-  Check(Rule.Make("Effect","Wisdom","absent").Accept(item,true),"Flavor text cannot satisfy an effect rule");
+  Check(Rule.Make("Effect","Strength","at least","4","Quality").Accept(item,true,library)&&
+   !Rule.Make("Effect","Strength","above","4").Accept(item,true,library),"Inclusive and exclusive numeric thresholds");
+  Check(Rule.Make("Effect","Wisdom","absent").Accept(item,true,library),"Flavor text cannot satisfy an effect rule");
   var gem=Rule.Make("Effect","Constitution","is","5");
-  Check(gem.Accept(item,true)&&!gem.Accept(item,false),"Socketed gem follows augment switch");
-  Check(Rule.Make("Effect","Intelligence",type:"Quality").Accept(item,true),"Structured augment subeffect searchable");
-  Check(Rule.Make("Effect","Constitution","absent").Accept(item,false)&&!Rule.Make("Effect","Constitution","absent").Accept(item,true),
+  Check(gem.Accept(item,true,library)&&!gem.Accept(item,false,library),"Socketed gem follows augment switch");
+  Check(Rule.Make("Effect","Intelligence",type:"Quality").Accept(item,true,library),"Structured augment subeffect searchable");
+  Check(Rule.Make("Effect","Constitution","absent").Accept(item,false,library)&&!Rule.Make("Effect","Constitution","absent").Accept(item,true,library),
    "Absence respects socket scope");
   var rounded=Gear("Sample",15,"Profane Well Rounded +2");
-  Check(rounded.Built.Count(b=>b.Type=="Profane"&&b.Value==2)==7&&Rule.Make("Effect","Charisma").Accept(rounded,true),
+  Check(rounded.Built.Count(b=>b.Type=="Profane"&&b.Value==2)==7&&Rule.Make("Effect","Charisma").Accept(rounded,true,library),
    "All-ability effect includes six individual abilities");
   Check(Gear("Sample",15,"Profane Well Rounded").Built.All(b=>!b.Value.HasValue),"No rank guessed from ML alone");
-  Check(!Rule.Make("Minimum level","5","below").Accept(Gear("Unknown",null),true),"Unknown level cannot pass numeric comparison");
+  Check(!Rule.Make("Minimum level","5","below").Accept(Gear("Unknown",null),true,library),"Unknown level cannot pass numeric comparison");
   var threshold=Rule.Group(false,Rule.Make("Minimum level","9","at least"),
    Rule.Group(true,Rule.Make("Effect","Strength"),Rule.Make("Effect","Dexterity")));
   var candidates=new[]{Gear("Exact",9,"Strength +2"),Gear("Above",10,"Dexterity +1"),
    Gear("Unknown",null,"Strength +2"),Gear("Below",8,"Dexterity +1"),Gear("Sibling",9,"Wisdom +3")};
-  var matches=candidates.Where(x=>threshold.Accept(x,true)).Select(x=>x.Name).ToArray();
+  var matches=candidates.Where(x=>threshold.Accept(x,true,library)).Select(x=>x.Name).ToArray();
   Check(matches.SequenceEqual(new[]{"Exact","Above"}),"Nested threshold expected [Exact, Above] actual ["+string.Join(", ",matches)+"]");
-  Check(!Rule.Make("Expansion / pack","Pack","is not").Accept(item,true),"Unassigned pack excluded from negative pack comparison");
+  Check(!Rule.Make("Expansion / pack","Pack","is not").Accept(item,true,library),"Unassigned pack excluded from negative pack comparison");
   var old=Rule.Make("Equipment slot","Armor");old.Upgrade();
   Check(old.Value=="Chest","Legacy Armor query upgrades to Chest");
   var low=Gear("Low",9,"Strength +2");
@@ -320,6 +321,69 @@ partial class View {
   highFirst=false;
   Check(OrderResults(rows).SequenceEqual(new[]{low,item,none}),"Ascending effect sort keeps absent effects last");
   sortEffect=sortBonus=null;
+ }
+ void CheckContracts(){
+  Scenario("Validation policies");
+  var options=Fields.Names.ToDictionary(n=>n,n=>new[]{"Known"});
+  foreach(var field in Fields.Names){
+   var leaf=Rule.Make(field);
+   leaf.Value=leaf.Numeric?"0":"Known";
+   Check(leaf.WellFormed()&&leaf.Valid(options,library),"Saved and active defaults for "+field);
+  }
+  var missing=Rule.Make("Character","Away");
+  Check(missing.WellFormed()&&!missing.Valid(options,library),"Absent choice remains readable but cannot run");
+  options["Character"]=new[]{"Away"};
+  Check(missing.Valid(options,library),"Returning choice restores validity");
+  foreach(var value in new[]{"-1","2147483648","","bad"}){
+   var level=Rule.Make("Minimum level",value);
+   var rank=Rule.Make("Effect","Known","above",value);
+   Check(!level.WellFormed()&&!level.Valid(options,library)&&!rank.WellFormed()&&!rank.Valid(options,library),
+    "Reject invalid numeric threshold and rank ["+value+"]");
+  }
+  foreach(var bad in new[]{Rule.Make("Future"),Rule.Make("Character","Known","future"),
+   Rule.Make("Effect","Known",type:"future")}){
+   Check(!bad.WellFormed()&&!bad.Valid(options,library),"Invalid rule rejected by both policies for "+bad.Field);
+  }
+  var group=Rule.Group(false,Rule.Make("Quantity",op:"is missing"),Rule.Group(true,Rule.Make("Effect","Known","absent")));
+  Check(group.WellFormed()&&group.Valid(options,library),"Presence and absent effect need no numeric input");
+  var old=Copy(new Query{Root=Rule.Group(false,Rule.Make("Equipment slot","Armor"))});
+  old.Root.Upgrade();options["Equipment slot"]=new[]{"Chest"};
+  Check(old.Root.WellFormed()&&old.Root.Valid(options,library),"Legacy slot upgrades before validation");
+
+ }
+ internal static void CheckMatches(string root){
+  Scenario("Match collection");
+  var library=new EffectCatalog(root);
+  var exceptions=new List<ExceptionKey>();
+  var exact=Gear("Ring",5);
+  var partial=Gear("Amber Ring",5);
+  var other=Gear("Band",5);
+  var hidden=Gear("Hidden Ring",5);
+  hidden.ItemType="Augment";hidden.Prepare("Server / 1","Tester","Inventory");
+  var outside=Gear("Outside Ring",5);outside.Prepare("Server / 1","Tester","Equipped");
+  var rows=new[]{partial,other,hidden,outside,exact};
+  foreach(var item in rows)item.SearchName=item.Name;
+  var excluded=new HashSet<Exclusion>{Exclusion.Augment};
+  var query=new Query{Place="Inventory"};
+  var hits=InventoryMatches.Collect(rows,"ring",excluded,exceptions,query,library,null);
+  Check(hits.Visible.SequenceEqual(new[]{exact,partial})&&hits.Hidden.SequenceEqual(new[]{hidden})&&hits.FilteredCount==3,
+   "Exact matches lead and the denominator includes eligible non-name matches");
+  var exception=new ExceptionKey{Name=hidden.Name,ML=5};
+  exceptions.Add(exception);
+  hits=InventoryMatches.Collect(rows,"ring",excluded,exceptions,query,library,null);
+  Check(hits.Visible.SequenceEqual(new[]{exact,partial,hidden})&&hits.Hidden.Count==0&&hits.FilteredCount==4,
+   "An exemption moves the hidden item and updates the denominator");
+  exceptions.Clear();
+  exact.EquipsTo=new[]{"Finger"};
+  var quick=new QuickSelection(new HashSet<string>{"Finger"},new HashSet<Exclusion>{Exclusion.Augment},5,5);
+  hits=InventoryMatches.Collect(rows,"",excluded,exceptions,query,library,quick);
+  Check(hits.Visible.SequenceEqual(new[]{exact})&&hits.Hidden.SequenceEqual(new[]{hidden})&&hits.FilteredCount==1,
+   "Quick filters combine slots and categories at the inclusive level boundary");
+  var range=new QuickSelection(new HashSet<string>(),new HashSet<Exclusion>(),5,5);
+  Check(range.Accept(exact)&&!range.Accept(Gear("Unknown",null))&&!range.Accept(Gear("Low",4))&&!range.Accept(Gear("High",6)),
+   "A restricted range excludes absent and out-of-range levels");
+  hits=InventoryMatches.Collect(Array.Empty<Item>(),"",excluded,exceptions,query,library,null);
+  Check(hits.Visible.Count==0&&hits.Hidden.Count==0&&hits.FilteredCount==0,"Empty input clears all match counts");
  }
  void CheckFiltering(string root){
   var gear=Gear("Vest",5);
@@ -570,17 +634,43 @@ partial class View {
    "Retry replaces the previous level with the repaired value");
   Check(ConvertFixture(folder,Path.Combine(root,"wrong.txt"))==2,"Converter rejects invalid output extension");
  }
+ void CheckAliasIsolation(string root){
+  Scenario("Catalog isolation");
+  var a=new EffectCatalog(Path.Combine(root,"original"));
+  var b=new EffectCatalog(Path.Combine(root,"alternate"));
+  var left=Gear("Left",1,"Strength +3");
+  var right=Gear("Right",1,"Strength +3");
+  a.Build(new List<Item>{left},null);
+  b.Change("Strength","Intermediate",null);
+  b.Change("Intermediate","Wisdom",null);
+  b.Build(new List<Item>{right},null);
+  var original=new Dictionary<string,string[]>{{"Effect",new[]{"Strength"}}};
+  var mapped=new Dictionary<string,string[]>{{"Effect",new[]{"Wisdom"}}};
+  var q=new Query{Root=Rule.Group(false,Rule.Make("Effect","Strength"))};
+  Check(q.Root.Valid(original,a)&&q.Accept(left,a),"Original catalog matches Strength");
+  Check(q.Root.Valid(mapped,b)&&!q.Root.Valid(original,b)&&q.Accept(right,b),"Alternate catalog follows a chained alias");
+  Check(q.Root.Valid(original,a)&&q.Accept(left,a),"Evaluating B leaves A validation and matching intact");
+  Check(q.Root.Valid(mapped,b)&&q.Accept(right,b),"Evaluating A leaves B intact");
+  var picker=new EffectPicker(new[]{"Wisdom","Dexterity"},null,v=>{},w.Resources,catalog:b);
+  picker.Search.Text="Strength";
+  Check(picker.Choices.Items.Cast<string>().SequenceEqual(new[]{"Wisdom"}),"Picker searches chained aliases in its catalog");
+  b.Change("Strength",null,null);
+  b.Build(new List<Item>{right},null);
+  Check(q.Accept(left,a)&&q.Accept(right,b)&&!q.Root.Valid(mapped,b),"Resetting B leaves A intact and updates B");
+ }
  void CheckMappings(string root){
+  CheckAliasIsolation(root);
+  Scenario("Mappings");
   var item=Gear("Test",1,"Custom Stat +4","Insightful Strength +3");
   var items=new List<Item>{item};
   var catalog=new EffectCatalog(root);
   catalog.Change("Custom Stat","Strength","Quality");
   catalog.Change("Strength",null,"Equipment");
   catalog=new EffectCatalog(root);
-  catalog.Build(items,null);EffectCatalog.Activate(catalog);
+  catalog.Build(items,null);
   var rule=Rule.Make("Effect","Custom Stat","is","4","Quality");
   var savedRule=Copy(new Query{Root=Rule.Group(false,rule)});
-  Check(savedRule.Accept(item)&&item.Built.Any(b=>b.Label=="Strength"&&b.Type=="Quality"&&b.LocalDefault),
+  Check(savedRule.Accept(item,catalog)&&item.Built.Any(b=>b.Label=="Strength"&&b.Type=="Quality"&&b.LocalDefault),
    "Saved alias query follows canonical effect and persisted local type");
   Check(item.Built.Any(b=>b.Type=="Insightful"&&b.Explicit)&&catalog.Records.Single(r=>r.Name=="Strength").Owned==1,
    "Explicit type survives overrides and ownership counts copies once");
@@ -588,8 +678,8 @@ partial class View {
   try{catalog.Change("Strength","Custom Stat",null);}catch(InvalidDataException){cycle=true;}
   Check(cycle&&new EffectCatalog(root).Error==null,"Circular alias rejected without damaging saved overrides");
   catalog.Change("Custom Stat",null,null);
-  catalog.Build(items,null);EffectCatalog.Activate(catalog);
-  Check(item.Built.Any(b=>b.Label=="Custom Stat"&&b.Type=="Unknown")&&!savedRule.Accept(item),
+  catalog.Build(items,null);
+  Check(item.Built.Any(b=>b.Label=="Custom Stat"&&b.Type=="Unknown")&&!savedRule.Accept(item,catalog),
    "Reset mapping restores original structured data");
   var data=new QuestCatalog{Items=new List<QuestCatalog.Entry>{
    new QuestCatalog.Entry{Name="Test",ML=1,Effects=new List<QuestCatalog.Modifier>{

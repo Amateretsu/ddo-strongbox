@@ -18,10 +18,6 @@ partial class View {
  Button types;
  int typeCount=>quickSlots.Count+quickCategories.Count;
  bool limitedML=>minML!=null&&(minML.Value>minML.Minimum||maxML.Value<maxML.Maximum);
- bool QuickAccept(Item x){
-  if(limitedML&&(!x.MinimumLevel.HasValue||x.MinimumLevel<minML.Value||x.MinimumLevel>maxML.Value))return false;
-  return typeCount==0||quickCategories.Contains(x.Category)||x.EquipsTo.Any(quickSlots.Contains);
- }
  string QuickSummary(){
   var names=quickSlots.Concat(quickCategories.Select(c=>labels[c])).OrderBy(s=>s).ToArray();
   return (names.Length==0?"All types":names.Length==1?names[0]:names.Length+" types")+

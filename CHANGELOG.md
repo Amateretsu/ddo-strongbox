@@ -1,5 +1,8 @@
 # DDO Strongbox release history
 
+- Skip Trove files larger than 16 MiB each and report the affected file in cache notes. Keep usable records from other files.
+- Keep effect aliases local to the active inventory. Centralize account resolution, matching and rule checks while preserving saved queries.
+
 ## 0.1.0-beta.42
 
 - Merged pull request #31.

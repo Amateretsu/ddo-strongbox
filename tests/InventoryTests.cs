@@ -20,7 +20,7 @@ static class InventoryTests {
   try{
    Directory.CreateDirectory(root);
    Cache.Root=Path.Combine(root,"Trove");
-   if(!partialOnly)View.CheckFieldChanges();
+   if(!partialOnly){View.CheckSnapshotLimits();View.CheckFieldChanges();View.CheckMatches(root);}
    new Application();
    if(partialOnly)View.RunPartialReads(root);
    else View.RunInventoryTests(root);
@@ -55,6 +55,30 @@ partial class View {
   InventoryTests.Counts.TryGetValue(group,out int passed);
   InventoryTests.Counts[group]=passed+1;
   Console.WriteLine("PASS "+message);
+ }
+ sealed class GrowingSnapshot:MemoryStream {
+  internal GrowingSnapshot(byte[] bytes):base(bytes){}
+  public override long Length=>1;
+ }
+ internal static void CheckSnapshotLimits(){
+  Scenario("Snapshot bytes");
+  const int limit=128;
+  var utf8=new System.Text.UTF8Encoding(true);
+  var prefix=utf8.GetPreamble().Concat(utf8.GetBytes("{\"Name\":\"\u2605\"}")).ToArray();
+  byte[] Padded(int n)=>prefix.Concat(Enumerable.Repeat((byte)32,n-prefix.Length)).ToArray();
+  foreach(var n in new[]{limit-1,limit}){
+   using(var input=new MemoryStream(Padded(n))){
+    var json=Cache.ReadSnapshot(input,limit);
+    Check(json.Trim()=="{\"Name\":\"\u2605\"}"&&input.Position==n,"UTF-8 snapshot including BOM accepted at "+n+" bytes");
+   }
+  }
+  bool Refused(Stream input){
+   try{Cache.ReadSnapshot(input,limit);return false;}catch(InvalidDataException){return true;}
+  }
+  using(var input=new MemoryStream(Padded(limit+1)))
+   Check(Refused(input)&&input.Position==0,"Known oversized file rejected before the first byte");
+  using(var input=new GrowingSnapshot(Padded(limit*3)))
+   Check(Refused(input)&&input.Position==limit+1,"Growing input stops at one lookahead byte");
  }
  internal static void CheckFieldChanges(){
   Scenario("Rule field changes");
@@ -125,7 +149,7 @@ partial class View {
    {""Name"":""Unspecified"",""TreasureType"":""Random""}]");
   Write("A","account",@"""SharedBank"":{""Items"":{""1"":{""Name"":""Bank"",""TreasureType"":""Named"",""Quantity"":null}}}");
   var qty=new Cache().Rows.ToDictionary(x=>x.Name);
-  Check(qty["Single"].Quantity==1&&qty["Bank"].Quantity==1&&Rule.Make("Quantity","1").Accept(qty["Single"],false),
+  Check(qty["Single"].Quantity==1&&qty["Bank"].Quantity==1&&Rule.Make("Quantity","1").Accept(qty["Single"],false,new EffectCatalog(root)),
    "Named loot defaults to one in inventory, banks and filters");
   Check(qty["Empty"].Quantity==0&&qty["Stack"].Quantity==12&&qty["Unspecified"].Quantity==null,
    "Explicit counts and unknown random loot quantities are preserved");
@@ -183,11 +207,11 @@ partial class View {
    Scenario("Feature setup");
    view.CheckFeatures(Path.Combine(root,"Feature tests"));
    Scenario("Local files");CheckLocalFiles(Path.Combine(root,"File tests"));
-   RunPartialReads(root,view.library);
+   RunPartialReads(root);
   }
   finally{view.w.Close();}
  }
- internal static void RunPartialReads(string root,EffectCatalog previous=null){
+ internal static void RunPartialReads(string root){
   Scenario("Partial reads");
   string original=Cache.Root;
   var view=new View{profileFolder=Directory.CreateDirectory(Path.Combine(root,"Partial profile")).FullName};
@@ -197,7 +221,6 @@ partial class View {
    view.CheckPartialReads();
   }finally{
    Cache.Root=original;
-   EffectCatalog.Activate(previous);
    view.w.Close();
   }
  }
@@ -230,6 +253,33 @@ partial class View {
   Write("B","Ring");
   Reload();
   ExpectRows("Two accounts named Alex","Old","Ring");
+  // A valid document, one byte beyond the per-file budget. Never write to a real Trove folder.
+  var large=Inventory("B");
+  Write("B","Oversized");
+  using(var stream=new FileStream(large,FileMode.Append,FileAccess.Write)){
+   var spaces=Enumerable.Repeat((byte)32,8192).ToArray();
+   while(stream.Length<16*1024*1024+1)stream.Write(spaces,0,(int)Math.Min(spaces.Length,16*1024*1024+1-stream.Length));
+  }
+  string Hash(){
+   using(var stream=File.OpenRead(large))
+   using(var hash=System.Security.Cryptography.SHA256.Create())return Convert.ToBase64String(hash.ComputeHash(stream));
+  }
+  var digest=Hash();
+  Reload();
+  Check(db.ReadErrors&&Warning()&&db.Notes.Any(n=>n.Contains("16 MiB"))&&db.Rows.Single().Name=="Old",
+   "An oversized valid file is skipped with a size warning while usable rows survive");
+  Apply(new Query{Owner="Alex"},null);
+  var populated=db;
+  Write("A",null);
+  bool oversizedRejected=false;
+  try{Reload();}catch(InvalidDataException){oversizedRejected=true;}
+  Check(oversizedRejected&&db==populated&&grid.Items.Count==1&&query.Owner=="Alex"&&Hash()==digest,
+   "Total oversize failure preserves input bytes, prior rows and scope");
+  Apply(new Query(),null);
+  Write("A","Old");
+  Write("B","Ring");
+  Reload();
+  Check(!db.ReadErrors&&db.Rows.Count==2&&!Warning(),"Repair removes the size warning without duplicating rows");
   var target=db.Rows.Single(x=>x.Name=="Ring");
   var nested=Rule.Make("Server / account",target.World);
   nested.AccountKey=target.AccountKey;
@@ -342,10 +392,10 @@ partial class View {
   reloadCoverage=()=>{reloadCoverage=null;throw new IOException("Simulated presentation failure");};
   failed=false;
   try{Load(new Cache(),file);}catch(IOException){failed=true;}
-  Check(failed&&inventoryState==original&&!busy&&!adjusting&&EffectCatalog.Canonical("Strength")=="Strength"&&
+  Check(failed&&inventoryState==original&&!busy&&!adjusting&&library.Canonical("Strength")=="Strength"&&
    grid.Items.Cast<Item>().All(x=>db.Rows.Contains(x)),"Presentation failure restores inventory, aliases and filters");
   Load(new Cache(),file);
-  Check(inventoryState!=original&&EffectCatalog.Canonical("Strength")=="Wisdom"&&drops.Count==1,
+  Check(inventoryState!=original&&library.Canonical("Strength")=="Wisdom"&&drops.Count==1,
    "Successful retry publishes new data and aliases together");
   refreshing=true;
   Check(Refresh().IsCompleted&&w.IsEnabled,"Concurrent refresh is ignored");
@@ -372,10 +422,12 @@ partial class View {
   try{Store("New",new Query());}catch(IOException){refused=true;}
   Check(refused&&damaged.SequenceEqual(File.ReadAllBytes(QueriesFile)),"Rejected save preserves damaged query bytes");
   File.WriteAllText(QueriesFile,serializer.Serialize(new Dictionary<string,Query>{{"Old",legacy}}));
+  var legacyBytes=File.ReadAllBytes(QueriesFile);
   Check(ReadQueries()==null&&!blocked&&PrepareQuery("Old",m=>false)==null,"Declining legacy match cancels load");
+  Check(legacyBytes.SequenceEqual(File.ReadAllBytes(QueriesFile)),"Declining legacy confirmation preserves the file");
   int prompts=0;
   var confirmed=PrepareQuery("Old",m=>{prompts++;return true;});
-  Check(prompts==1&&confirmed.AccountKey==db.Accounts["Test / 2"]&&saved["Old"].AccountKey==null&&
+  Check(prompts==1&&confirmed.AccountKey==db.KeyForLabel("Test / 2")&&saved["Old"].AccountKey==null&&
    confirmed.Root.AccountRules().Single().AccountKey==confirmed.AccountKey,"Confirm once per account without changing saved query");
   Store("Old",confirmed);
   Check(!Directory.EnumerateFiles(root,"queries.json*.tmp").Any(),"Repaired query file accepts edits without staging residue");
@@ -390,7 +442,7 @@ partial class View {
    Check(ReadQueries()==null,"Read nested "+presence+" account query");
    Apply(PrepareQuery("Dormant",m=>throw new Exception("Presence needs no confirmation")),"Dormant");
    OperatorBox().SelectedItem=presence=="is present"?"is":"is not";
-   Check(string.IsNullOrEmpty(AccountBox().Text)&&!query.Root.Valid(lists)&&grid.Items.Count==0&&
+   Check(string.IsNullOrEmpty(AccountBox().Text)&&!query.Root.Valid(lists,library)&&grid.Items.Count==0&&
     saved["Dormant"].Root.Children.Single().Children.Single().Value=="Test / 2",
     "Editing "+presence+" requires a fresh account selection and leaves the saved number alone");
    var choice=AccountBox();choice.ApplyTemplate();choice.SelectedItem="Test / 2";
@@ -420,23 +472,29 @@ partial class View {
   Apply(confirmed,"Old");
   Load(new Cache(),file);
   Check(query.World=="Test / 3"&&query.Root.AccountRules().Single().Value=="Test / 3"&&
-   db.Rows.Single(query.Accept).AccountKey==confirmed.AccountKey&&grid.Items.Count==1,
+   db.Rows.Single(x=>query.Accept(x,library)).AccountKey==confirmed.AccountKey&&grid.Items.Count==1,
    "Active scope and nested rule follow the account after ordinal changes");
   var restored=PrepareQuery("Old",m=>false);
-  Check(restored.World=="Test / 3"&&db.Rows.Single(restored.Accept).World=="Test / 3","Saved scope follows reordered account");
-  var missing=new Cache();missing.Accounts.Remove("Test / 3");missing.Rows.RemoveAll(x=>x.World=="Test / 3");
+  Check(restored.World=="Test / 3"&&db.Rows.Single(x=>restored.Accept(x,library)).World=="Test / 3","Saved scope follows reordered account");
+  var accountFolder=Path.Combine(Cache.Root,"Test","B");
+  var aside=Path.Combine(root,"Account offline");
+  Directory.Move(accountFolder,aside);
+  Cache missing;
+  try{missing=new Cache();}finally{Directory.Move(aside,accountFolder);}
   Load(missing,file);
-  Check(query.World.EndsWith(MissingAccount)&&!db.Rows.Any(query.InScope)&&grid.Items.Count==0,
+  Load(missing,file);
+  Check(query.World=="Test / 3"+Cache.MissingAccount,"Repeated refresh marks an absent account only once");
+  Check(query.World.EndsWith(Cache.MissingAccount)&&!db.Rows.Any(query.InScope)&&grid.Items.Count==0,
    "Missing account cannot fall through to reused number");
   OperatorBox().SelectedItem="is present";
   OperatorBox().SelectedItem="is";
-  Check(AccountBox().Text=="Test / 3"+MissingAccount&&NestedAccount().AccountKey==confirmed.AccountKey&&
-   !query.Root.Valid(lists)&&grid.Items.Count==0,"Reactivated missing account stays unavailable");
+  Check(AccountBox().Text=="Test / 3"+Cache.MissingAccount&&NestedAccount().AccountKey==confirmed.AccountKey&&
+   !query.Root.Valid(lists,library)&&grid.Items.Count==0,"Reactivated missing account stays unavailable");
   Load(new Cache(),file);
   Check(query.World=="Test / 3"&&grid.Items.Count==1&&AccountBox().Text=="Test / 3","Returning account reconnects");
   Apply(new Query(),null);
   Box("World").SelectedItem="Test / 2";
-  Check(query.AccountKey==db.Accounts["Test / 2"],"New dropdown selection captures stable identity");
+  Check(query.AccountKey==db.KeyForLabel("Test / 2"),"New dropdown selection captures stable identity");
   Box("World").SelectedIndex=0;
   Check(query.AccountKey==null,"All accounts clears identity");
 

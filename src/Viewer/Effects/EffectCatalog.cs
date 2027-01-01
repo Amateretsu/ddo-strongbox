@@ -26,13 +26,10 @@ internal sealed class EffectCatalog {
  internal string[] Names;
  internal string Error;
  readonly string file;
- static Dictionary<string,string> aliases=new Dictionary<string,string>(CI);
  Dictionary<string,string> resolved=new Dictionary<string,string>(CI);
- internal static void Activate(EffectCatalog catalog)=>aliases=catalog?.resolved??new Dictionary<string,string>(CI);
- internal static string Canonical(string name)=>name!=null&&aliases.TryGetValue(name,out var value)?value:name;
- string Mapped(string name)=>name!=null&&resolved.TryGetValue(name,out var value)?value:name;
- internal static HashSet<string> AliasMatches(string term)=>new HashSet<string>(
-  aliases.Where(pair=>pair.Key.Replace('’','\'').IndexOf(term,StringComparison.OrdinalIgnoreCase)>=0).Select(pair=>pair.Value),CI);
+ internal string Canonical(string name)=>name!=null&&resolved.TryGetValue(name,out var value)?value:name;
+ internal HashSet<string> AliasMatches(string term)=>new HashSet<string>(
+  resolved.Where(pair=>pair.Key.Replace('’','\'').IndexOf(term,StringComparison.OrdinalIgnoreCase)>=0).Select(pair=>pair.Value),CI);
  static Dictionary<string,string> Resolve(Dictionary<string,Override> edits){
   var result=new Dictionary<string,string>(CI);
   foreach(var key in edits.Keys){
@@ -108,10 +105,10 @@ internal sealed class EffectCatalog {
  }
  string LocalType(string label){
   if(Edits.TryGetValue(label,out var own)&&!string.IsNullOrEmpty(own.Type))return own.Type;
-  return Edits.TryGetValue(Mapped(label),out var target)?target.Type:null;
+  return Edits.TryGetValue(Canonical(label),out var target)?target.Type:null;
  }
  Bonus Normalize(Bonus raw){
-  string name=Mapped(raw.Label);
+  string name=Canonical(raw.Label);
   var type=raw.Type;
   if(!raw.Explicit){
    var local=LocalType(raw.Label);
@@ -190,7 +187,7 @@ internal sealed class EffectCatalog {
   var all=new HashSet<string>(roots,CI);
   all.UnionWith(discovered);all.UnionWith(imported);all.UnionWith(Edits.Keys);all.UnionWith(resolved.Values);
   foreach(string label in all.OrderBy(s=>s,CI)){
-   string canonical=Mapped(label);
+   string canonical=Canonical(label);
    var types=observed.TryGetValue(canonical,out var set)?new HashSet<string>(set,CI):new HashSet<string>(CI);
    if(types.Count==0){
     Bonus.Defaults.TryGetValue(canonical,out var verified);

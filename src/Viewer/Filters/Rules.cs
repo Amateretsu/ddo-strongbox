@@ -50,8 +50,27 @@ public class Query {
  public string Place {get;set;}
  public bool Gems {get;set;}=true;
  public Rule Root {get;set;}=Rule.Group(false);
+ internal void SelectAccount(string label,Cache cache){
+  if(World==label)return;
+  World=label;
+  AccountKey=cache.KeyForLabel(label);
+ }
+ internal void ResolveAccounts(Cache cache){
+  World=cache.LabelForKey(World,AccountKey);
+  foreach(var rule in Root.AccountRules())rule.ResolveAccount(cache);
+ }
+ IEnumerable<Rule> LegacyRules()=>Root.AccountRules().Where(r=>!r.NoValue&&r.AccountKey==null);
+ internal string[] LegacyLabels(){
+  var labels=LegacyRules().Select(r=>r.Value).ToList();
+  if(World!=null&&AccountKey==null)labels.Add(World);
+  return labels.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+ }
+ internal void ConfirmAccount(string label,string key){
+  if(Fields.Equal(World,label)&&AccountKey==null)AccountKey=key;
+  foreach(var rule in LegacyRules().Where(r=>Fields.Equal(r.Value,label)))rule.AccountKey=key;
+ }
  public bool InScope(Item x)=> (AccountKey!=null?AccountKey==x.AccountKey:World==null||World==x.World)&&(Owner==null||Owner==x.Owner)&&(Place==null||Place==x.Location);
- public bool Accept(Item x)=>InScope(x)&&Root.Accept(x,Gems);
+ internal bool Accept(Item x,EffectCatalog catalog)=>InScope(x)&&Root.Accept(x,Gems,catalog);
 }
 public class Rule {
  public List<Rule> Children {get;set;}
@@ -61,6 +80,15 @@ public class Rule {
  public string Value {get;set;}
  public string BonusType {get;set;}
  public string AccountKey {get;set;}
+ internal void SelectValue(string value,Cache cache){
+  Value=value;
+  if(Field=="Server / account")AccountKey=cache.KeyForLabel(value);
+ }
+ internal void ResolveAccount(Cache cache){
+  // Presence operators hide their values. Never restore an unconfirmed ordinal.
+  if(AccountKey!=null)Value=cache.LabelForKey(Value,AccountKey);
+  else if(NoValue)Value="";
+ }
  public IEnumerable<Rule> AccountRules(){
   if(Children==null){
    if(Field=="Server / account")yield return this;
@@ -68,11 +96,16 @@ public class Rule {
  }
  public bool WellFormed(){
   if(Children!=null)return Field==null&&Children.All(c=>c!=null&&c.WellFormed());
-  if(!Fields.Names.Contains(Field)||!Ops().Contains(Op)||Effect&&!Bonus.Types.Contains(BonusType))return false;
+  // A saved choice can be temporarily absent from the current inventory.
+  return ValidLeaf()&&(NoValue||!string.IsNullOrWhiteSpace(Value));
+ }
+ static bool Nonnegative(string text)=>int.TryParse(text,out int n)&&n>=0;
+ bool ValidLeaf(){
+  if(!Fields.Names.Contains(Field)||!Ops().Contains(Op))return false;
+  if(Effect&&!Bonus.Types.Contains(BonusType))return false;
   if(NoValue)return true;
-  if(string.IsNullOrWhiteSpace(Value))return false;
-  if(Numeric)return int.TryParse(Value,out int n)&&n>=0;
-  return !NeedsRank||int.TryParse(Amount,out int a)&&a>=0;
+  if(Numeric)return Nonnegative(Value);
+  return !NeedsRank||Nonnegative(Amount);
  }
  public void Upgrade(){
   if(Children!=null){foreach(var c in Children)c.Upgrade();return;}
@@ -116,36 +149,35 @@ public class Rule {
    return false;
   }
  }
- public bool Valid(Dictionary<string,string[]> lists){
-  if(Children!=null)return Children.All(c=>c.Valid(lists));
-  if(!Fields.Names.Contains(Field)||!Ops().Contains(Op))return false;
-  if(Effect&&!Bonus.Types.Contains(BonusType))return false;
-  if(NoValue)return true;
-  if(Numeric)return int.TryParse(Value,out int n)&&n>=0;
-  return lists[Field].Any(s=>Fields.Equal(s,Effect?EffectCatalog.Canonical(Value):Value))&&(!NeedsRank||(int.TryParse(Amount,out int a)&&a>=0));
+ internal bool Valid(Dictionary<string,string[]> lists,EffectCatalog catalog){
+  if(Children!=null)return Children.All(c=>c.Valid(lists,catalog));
+  if(!ValidLeaf())return false;
+  if(NoValue||Numeric)return true;
+  var choice=Effect?catalog.Canonical(Value):Value;
+  return lists[Field].Any(s=>Fields.Equal(s,choice));
  }
- public bool Match(Bonus b)=>Fields.Equal(EffectCatalog.Canonical(Value),b.Label)&&(BonusType=="All"||b.Type==BonusType)&&(!NeedsRank||b.Value.HasValue&&Fields.Compare(b.Value.Value,Op,int.Parse(Amount)));
+ internal bool Match(Bonus b,EffectCatalog catalog)=>Fields.Equal(catalog.Canonical(Value),b.Label)&&(BonusType=="All"||b.Type==BonusType)&&(!NeedsRank||b.Value.HasValue&&Fields.Compare(b.Value.Value,Op,int.Parse(Amount)));
  public IEnumerable<Rule> PositiveEffects(){
   if(Children==null){if(Effect&&Op!="absent")yield return this;yield break;}
   foreach(var c in Children)foreach(var e in c.PositiveEffects())yield return e;
  }
- bool MatchesAny(Bonus[] bonuses){
-  foreach(var b in bonuses)if(Match(b))return true;
+ bool MatchesAny(Bonus[] bonuses,EffectCatalog catalog){
+  foreach(var b in bonuses)if(Match(b,catalog))return true;
   return false;
  }
- public bool Accept(Item x,bool gems){
+ internal bool Accept(Item x,bool gems,EffectCatalog catalog){
   if(Children!=null){
    bool anyActive=false;
    foreach(var r in Children){
     if(!r.Active)continue;
     anyActive=true;
-    if(r.Accept(x,gems)==Any)return Any;
+    if(r.Accept(x,gems,catalog)==Any)return Any;
    }
    return !anyActive||!Any;
   }
   if(Effect){
 
-   bool found=MatchesAny(x.Built)||(gems&&MatchesAny(x.Slotted));
+   bool found=MatchesAny(x.Built,catalog)||(gems&&MatchesAny(x.Slotted,catalog));
    return Op=="absent"?!found:found;
   }
   if(Numeric){

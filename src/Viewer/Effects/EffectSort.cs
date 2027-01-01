@@ -43,7 +43,7 @@ partial class View {
  IEnumerable<Bonus> SourceEffects(Item item)=>query.Gems?item.Built.Concat(item.Slotted):item.Built;
  List<Item> OrderResults(List<Item> rows){
   if(sortEffect==null)return rows;
-  var label=EffectCatalog.Canonical(sortEffect);
+  var label=library.Canonical(sortEffect);
   bool any=sortBonus=="Any";
   foreach(var x in rows){
    x.RankMatch=null;x.RankTies=null;
@@ -109,7 +109,7 @@ partial class View {
   }
   text.TextChanged+=(s,e)=>Search();
   Search();
-  if(sortEffect!=null&&available.ContainsKey(EffectCatalog.Canonical(sortEffect))){options.SelectedItem=EffectCatalog.Canonical(sortEffect);options.ScrollIntoView(sortEffect);if(bonus.Items.Contains(sortBonus))bonus.SelectedItem=sortBonus;}
+  if(sortEffect!=null&&available.ContainsKey(library.Canonical(sortEffect))){options.SelectedItem=library.Canonical(sortEffect);options.ScrollIntoView(sortEffect);if(bonus.Items.Contains(sortBonus))bonus.SelectedItem=sortBonus;}
   body.Loaded+=(s,e)=>text.Focus();
   return dialog;
  }

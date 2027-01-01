@@ -68,7 +68,7 @@ partial class View {
   Tags(host,false,x.Packs.OrderBy(n=>n).ToArray());
   var rules=quickMode?new List<Rule>():query.Root.PositiveEffects().ToList();
   var bonuses=query.Gems?x.Built.Concat(x.Slotted):x.Built.AsEnumerable();
-  var matches=bonuses.Where(b=>rules.Any(rule=>rule.Match(b))).GroupBy(b=>b.Label+" ("+b.Type+")"+
+  var matches=bonuses.Where(b=>rules.Any(rule=>rule.Match(b,library))).GroupBy(b=>b.Label+" ("+b.Type+")"+
    (b.Value.HasValue?" +"+b.Value+(b.Source.Contains("%")?"%":""):"") );
   if(matches.Any()){
    Text("Matched",ink,true,5);
