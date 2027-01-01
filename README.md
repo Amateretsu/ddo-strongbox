@@ -38,6 +38,20 @@ For scripted use, run the converter with --convert followed by the input directo
 
 DDO Strongbox reads %LOCALAPPDATA%\DungeonHelperData\plugins\Trove. The converter saves catalog.json and catalog-images in %LOCALAPPDATA%\VaultTrove. DDO Strongbox saves preferences, queries, views, layout and Always Show exceptions in %LOCALAPPDATA%\VaultTrove. Queries may contain character and server names. Keep both folders and any personal screenshots out of public issues and commits.
 
+## Repository layout
+
+| Folder | Contents |
+| --- | --- |
+| [src/Viewer](src/Viewer) | Main window, quest search, tabs, settings and theme. Start with [View.xaml](src/Viewer/View.xaml) and [View.cs](src/Viewer/View.cs). |
+| [Inventory](src/Viewer/Inventory) | Trove cache reader, item details, slot icons and saved column views |
+| [Filters](src/Viewer/Filters) | Quick filters, advanced rules, hidden categories and Always Show exceptions |
+| [Effects](src/Viewer/Effects) | Bonus parsing, catalog editor, effect picker and sorting |
+| [src/Converter](src/Converter) | Standalone DDOBuilderV2 import tool |
+| [src/Shared](src/Shared) | Catalog format and version information used by both executables |
+| [assets](assets) | Strongbox application icon |
+
+The root [build script](build.ps1) writes generated files to the ignored dist directory.
+
 ## Build
 
 Use 64-bit Windows with .NET Framework 4.8 and a stable .NET SDK 8 or later. From PowerShell at the repository root run
@@ -48,7 +62,7 @@ The build writes dist\DDO-Strongbox.exe and dist\DDO-Strongbox-Catalog-Converter
 
 ## Release process
 
-1. Update the file version and prerelease string in Version.cs and add a heading in CHANGELOG.md. For example, 0.1.0.20 corresponds to 0.1.0-beta.20.
+1. Update the file version and prerelease string in [Version.cs](src/Shared/Version.cs) and add a heading in CHANGELOG.md. For example, 0.1.0.20 corresponds to 0.1.0-beta.20.
 2. Verify the version locally with .\build.ps1 -Tag v0.1.0-beta.20 using the actual version. Commit the changes and push the reviewed branch.
 3. Tag the release commit with the same v-prefixed version and push that tag. Use a fresh tag for each release.
 4. Open GitHub Releases. Review the draft notes, download the executable, compare its SHA-256 hash with the attached checksum and run it on Windows before publishing.

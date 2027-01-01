@@ -1,6 +1,6 @@
 # DDO Strongbox branding policy
 
-The DDO Strongbox project reserves its rights in the DDO Strongbox name as used for this application, the DDO Strongbox wordmark and the Strongbox logo. This includes the icon in `Strongbox.ico` and the chest design displayed in the application header. The DDO abbreviation identifies the game. The project claims no ownership of third-party names or marks and no trademark registration.
+The DDO Strongbox project reserves its rights in the DDO Strongbox name as used for this application, the DDO Strongbox wordmark and the Strongbox logo. This includes the icon in `assets/Strongbox.ico` and the chest design displayed in the application header. The DDO abbreviation identifies the game. The project claims no ownership of third-party names or marks and no trademark registration.
 
 ## Uses that need no separate permission
 
