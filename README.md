@@ -106,6 +106,8 @@ The suite uses temporary Trove records, a temporary viewer profile and synthetic
 | Converter and mappings | Compiled conversion, rejected input, corrected retry, aliases and bonus provenance |
 | Search and ranking, Collector | Row reuse, sorted matches, catalog status and collection display |
 
+Strongbox skips Trove account, inventory and bank files larger than 16 MiB each (16,777,216 bytes including any byte order mark). Check Cache Coverage for the affected file. The viewer leaves the original file untouched.
+
 If only some files fail, the viewer displays the fresh readable records and identifies the failure in cache notes. Items from an unreadable file can temporarily disappear. Repair the file and refresh to restore them. When errors leave no usable rows, the last populated view stays in place. A valid empty snapshot clears it.
 
 After building with -Test, run the partial-read scenario in its own process with

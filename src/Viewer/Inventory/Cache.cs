@@ -155,7 +155,42 @@ class Cache {
  internal bool NeedsSetup=>MissingRoot||(!ReadErrors&&Rows.Count==0);
  public int CharacterCount=>Rows.Where(x=>x.Owner!=null).Select(x=>new{x.World,x.Owner}).Distinct().Count();
  Bonus.Parser bonuses=new Bonus.Parser();
- readonly JavaScriptSerializer parser=new JavaScriptSerializer{MaxJsonLength=int.MaxValue};
+ // Limit raw bytes, including a BOM. Recheck while reading in case the file grows.
+ internal const int SnapshotBytes=16*1024*1024;
+ sealed class SnapshotInput:Stream {
+  readonly Stream source;
+  int remaining;
+  internal SnapshotInput(Stream source,int limit){
+   this.source=source;
+   remaining=limit;
+   if(source.Length>limit)throw Oversized();
+  }
+  static InvalidDataException Oversized()=>new InvalidDataException(
+   $"Trove snapshot exceeds the {SnapshotBytes/(1024*1024)} MiB per-file limit.");
+  public override int Read(byte[] buffer,int offset,int count){
+   if(count==0)return 0;
+   if(remaining==0){
+    if(source.ReadByte()!=-1)throw Oversized();
+    return 0;
+   }
+   int read=source.Read(buffer,offset,Math.Min(count,remaining));
+   remaining-=read;
+   return read;
+  }
+  public override bool CanRead=>true;
+  public override bool CanSeek=>false;
+  public override bool CanWrite=>false;
+  public override long Length=>throw new NotSupportedException();
+  public override long Position {get=>throw new NotSupportedException();set=>throw new NotSupportedException();}
+  public override void Flush(){}
+  public override long Seek(long offset,SeekOrigin origin)=>throw new NotSupportedException();
+  public override void SetLength(long value)=>throw new NotSupportedException();
+  public override void Write(byte[] buffer,int offset,int count)=>throw new NotSupportedException();
+ }
+ internal static string ReadSnapshot(Stream input,int limit){
+  using(var reader=new StreamReader(new SnapshotInput(input,limit)))return reader.ReadToEnd();
+ }
+ readonly JavaScriptSerializer parser=new JavaScriptSerializer{MaxJsonLength=SnapshotBytes};
  // Convert records separately so a bad field cannot discard the rest of a snapshot.
  void AddRecords(IEnumerable<object> records,string owner,string location,string world){
    int skipped=0;
@@ -207,7 +242,9 @@ class Cache {
      if(!File.Exists(Path.Combine(folder,"account.json")))Notes.Add("Missing account file for "+Path.GetFileName(server));
      foreach(string f in files){
       try{
-       var s=parser.Deserialize<Snapshot>(File.ReadAllText(f));
+       string json;
+       using(var input=File.OpenRead(f))json=ReadSnapshot(input,SnapshotBytes);
+       var s=parser.Deserialize<Snapshot>(json);
        if(s.SchemaVersion!=4)throw new IOException("Expected Trove schema 4.");
        var world=s.Server+" / "+id;
        if(Accounts.TryGetValue(world,out var existing)&&existing!=key)throw new IOException("Conflicting account label.");

@@ -20,7 +20,7 @@ static class InventoryTests {
   try{
    Directory.CreateDirectory(root);
    Cache.Root=Path.Combine(root,"Trove");
-   if(!partialOnly){View.CheckFieldChanges();View.CheckMatches(root);}
+   if(!partialOnly){View.CheckSnapshotLimits();View.CheckFieldChanges();View.CheckMatches(root);}
    new Application();
    if(partialOnly)View.RunPartialReads(root);
    else View.RunInventoryTests(root);
@@ -55,6 +55,30 @@ partial class View {
   InventoryTests.Counts.TryGetValue(group,out int passed);
   InventoryTests.Counts[group]=passed+1;
   Console.WriteLine("PASS "+message);
+ }
+ sealed class GrowingSnapshot:MemoryStream {
+  internal GrowingSnapshot(byte[] bytes):base(bytes){}
+  public override long Length=>1;
+ }
+ internal static void CheckSnapshotLimits(){
+  Scenario("Snapshot bytes");
+  const int limit=128;
+  var utf8=new System.Text.UTF8Encoding(true);
+  var prefix=utf8.GetPreamble().Concat(utf8.GetBytes("{\"Name\":\"\u2605\"}")).ToArray();
+  byte[] Padded(int n)=>prefix.Concat(Enumerable.Repeat((byte)32,n-prefix.Length)).ToArray();
+  foreach(var n in new[]{limit-1,limit}){
+   using(var input=new MemoryStream(Padded(n))){
+    var json=Cache.ReadSnapshot(input,limit);
+    Check(json.Trim()=="{\"Name\":\"\u2605\"}"&&input.Position==n,"UTF-8 snapshot including BOM accepted at "+n+" bytes");
+   }
+  }
+  bool Refused(Stream input){
+   try{Cache.ReadSnapshot(input,limit);return false;}catch(InvalidDataException){return true;}
+  }
+  using(var input=new MemoryStream(Padded(limit+1)))
+   Check(Refused(input)&&input.Position==0,"Known oversized file rejected before the first byte");
+  using(var input=new GrowingSnapshot(Padded(limit*3)))
+   Check(Refused(input)&&input.Position==limit+1,"Growing input stops at one lookahead byte");
  }
  internal static void CheckFieldChanges(){
   Scenario("Rule field changes");
@@ -229,6 +253,33 @@ partial class View {
   Write("B","Ring");
   Reload();
   ExpectRows("Two accounts named Alex","Old","Ring");
+  // A valid document, one byte beyond the per-file budget. Never write to a real Trove folder.
+  var large=Inventory("B");
+  Write("B","Oversized");
+  using(var stream=new FileStream(large,FileMode.Append,FileAccess.Write)){
+   var spaces=Enumerable.Repeat((byte)32,8192).ToArray();
+   while(stream.Length<16*1024*1024+1)stream.Write(spaces,0,(int)Math.Min(spaces.Length,16*1024*1024+1-stream.Length));
+  }
+  string Hash(){
+   using(var stream=File.OpenRead(large))
+   using(var hash=System.Security.Cryptography.SHA256.Create())return Convert.ToBase64String(hash.ComputeHash(stream));
+  }
+  var digest=Hash();
+  Reload();
+  Check(db.ReadErrors&&Warning()&&db.Notes.Any(n=>n.Contains("16 MiB"))&&db.Rows.Single().Name=="Old",
+   "An oversized valid file is skipped with a size warning while usable rows survive");
+  Apply(new Query{Owner="Alex"},null);
+  var populated=db;
+  Write("A",null);
+  bool oversizedRejected=false;
+  try{Reload();}catch(InvalidDataException){oversizedRejected=true;}
+  Check(oversizedRejected&&db==populated&&grid.Items.Count==1&&query.Owner=="Alex"&&Hash()==digest,
+   "Total oversize failure preserves input bytes, prior rows and scope");
+  Apply(new Query(),null);
+  Write("A","Old");
+  Write("B","Ring");
+  Reload();
+  Check(!db.ReadErrors&&db.Rows.Count==2&&!Warning(),"Repair removes the size warning without duplicating rows");
   var target=db.Rows.Single(x=>x.Name=="Ring");
   var nested=Rule.Make("Server / account",target.World);
   nested.AccountKey=target.AccountKey;
