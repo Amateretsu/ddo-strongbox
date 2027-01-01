@@ -4,6 +4,10 @@ DDO Strongbox is a Windows inventory viewer for Dungeons & Dragons Online. It re
 
 Upgrading from Vault? The app continues to read the same VaultTrove folder. Keep that folder in place. Update any shortcuts to the new executable.
 
+## Download
+
+Open [GitHub Releases](https://github.com/Amateretsu/ddo-strongbox/releases) and download **DDO-Strongbox.exe** from the newest prerelease. To import a local DDOBuilderV2 catalog, also download **DDO-Strongbox-Catalog-Converter.exe** from the same release.
+
 ## Use
 
 Run DDO-Strongbox.exe on Windows with .NET Framework 4.8. Open your characters and banks in the game with Trove installed, then click Refresh in DDO Strongbox. Missing cache records can leave gaps.
