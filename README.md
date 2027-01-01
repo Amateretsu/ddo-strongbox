@@ -89,15 +89,14 @@ Refresh time includes reading the cache, preparing the catalog and updating the 
 
 ## Release process
 
-Merge a pull request into main to publish a GitHub prerelease. Leave the beta number unchanged in the PR. The workflow increments the highest beta in the current series, updates both versions in [Version.cs](src/Shared/Version.cs), adds the PR number to the changelog and pushes the version commit and tag together. Pull main after a release to pick up the new version.
+1. Merge features through normal pull requests to main. Leave the version unchanged and put release notes immediately below the changelog title. The workflow checks that a main push belongs to an exact merged PR. Direct pushes, ordinary PR checks and manual runs build only.
+2. After a feature merge, Actions proposes the next available beta on a `release/vX.Y.Z-beta.N` branch. It opens a dedicated PR against main or reuses the pending proposal. If Actions cannot create PRs, follow the comparison link in the warning to open it manually. Keep main protected. No direct push to main or bypass permission is needed.
+3. Review the release PR. Only [Version.cs](src/Shared/Version.cs) and [CHANGELOG.md](CHANGELOG.md) should change. Check the release notes for all changes since the last tag, including any later merges. If GitHub asks, select **Approve workflows to run** on the PR. Wait for checks and review before merging. Use a merge commit or squash merge so the complete version change is reviewed as one update to main.
+4. The merged release PR runs the Windows build on the exact main commit. After tests, packaging and checksum verification, Actions creates an annotated tag on that commit and publishes a GitHub prerelease with both executables, SHA-256 files, matching source, license and notices. No second version PR is opened. A manually pushed matching version tag still creates a draft only.
 
-The Windows job builds the tagged source with read access. Publication requires a successful build and checksum verification. Each prerelease includes both executables, SHA-256 checksums, matching source, license and notices. If another PR has already merged, the tag isolates the requested merge and version changes while main retains the newer work.
+The workflow requests contents write access for release branches, tags and releases, and pull request write access for proposals. It never approves or merges a PR. Retry the failed run for the same merge to reuse its proposal or matching tag. An existing tag on another commit stops publication. Existing release assets stay unchanged. Inspect any partial draft before publishing.
 
-On a push to main, the workflow verifies that the commit matches a merged PR targeting main. Direct pushes, open PRs and manual runs build only. Closing an unmerged PR skips publication. Manually pushing a matching version tag retains the draft prerelease workflow. The Actions token needs permission to update main, create tags and publish releases. Repository rules must allow those operations.
-
-Retry a failed merge run from GitHub Actions to reuse its tag. Existing releases are preserved. If a partial draft exists, inspect its assets before publishing or retrying.
-
-The Git ignore list allows only the intended project files. Add new source files to .gitignore and build.ps1 when extending the project.
+Run `python -B tests/test_release.py` with Python 3.10 or newer, Git and Bash (included with Git for Windows) to test this flow locally. The tests use temporary file-only Git repositories and simulated GitHub API responses.
 
 ## License and branding
 
