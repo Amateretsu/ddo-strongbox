@@ -96,11 +96,16 @@ public class Rule {
  }
  public bool WellFormed(){
   if(Children!=null)return Field==null&&Children.All(c=>c!=null&&c.WellFormed());
-  if(!Fields.Names.Contains(Field)||!Ops().Contains(Op)||Effect&&!Bonus.Types.Contains(BonusType))return false;
+  // A saved choice can be temporarily absent from the current inventory.
+  return ValidLeaf()&&(NoValue||!string.IsNullOrWhiteSpace(Value));
+ }
+ static bool Nonnegative(string text)=>int.TryParse(text,out int n)&&n>=0;
+ bool ValidLeaf(){
+  if(!Fields.Names.Contains(Field)||!Ops().Contains(Op))return false;
+  if(Effect&&!Bonus.Types.Contains(BonusType))return false;
   if(NoValue)return true;
-  if(string.IsNullOrWhiteSpace(Value))return false;
-  if(Numeric)return int.TryParse(Value,out int n)&&n>=0;
-  return !NeedsRank||int.TryParse(Amount,out int a)&&a>=0;
+  if(Numeric)return Nonnegative(Value);
+  return !NeedsRank||Nonnegative(Amount);
  }
  public void Upgrade(){
   if(Children!=null){foreach(var c in Children)c.Upgrade();return;}
@@ -146,11 +151,10 @@ public class Rule {
  }
  internal bool Valid(Dictionary<string,string[]> lists,EffectCatalog catalog){
   if(Children!=null)return Children.All(c=>c.Valid(lists,catalog));
-  if(!Fields.Names.Contains(Field)||!Ops().Contains(Op))return false;
-  if(Effect&&!Bonus.Types.Contains(BonusType))return false;
-  if(NoValue)return true;
-  if(Numeric)return int.TryParse(Value,out int n)&&n>=0;
-  return lists[Field].Any(s=>Fields.Equal(s,Effect?catalog.Canonical(Value):Value))&&(!NeedsRank||(int.TryParse(Amount,out int a)&&a>=0));
+  if(!ValidLeaf())return false;
+  if(NoValue||Numeric)return true;
+  var choice=Effect?catalog.Canonical(Value):Value;
+  return lists[Field].Any(s=>Fields.Equal(s,choice));
  }
  internal bool Match(Bonus b,EffectCatalog catalog)=>Fields.Equal(catalog.Canonical(Value),b.Label)&&(BonusType=="All"||b.Type==BonusType)&&(!NeedsRank||b.Value.HasValue&&Fields.Compare(b.Value.Value,Op,int.Parse(Amount)));
  public IEnumerable<Rule> PositiveEffects(){
