@@ -20,6 +20,7 @@ partial class View {
   Load(EmptyCache(false),Path.Combine(root,"optional.json"));
   Apply(new Query(),null);
   Scenario("Rules");CheckRules();
+  Scenario("Rule field editing");CheckFieldEditing(root);
   Scenario("Filtering");CheckFiltering(root);
   Scenario("Views");CheckViews();
   Scenario("Converter");CheckConversion(root);
@@ -166,6 +167,77 @@ partial class View {
   query.Gems=false;Filter();
   Check(!RankTip(exact).Contains("Socketed augment")&&exact.RankTies==null,"Socket toggle clears stale rank ties");
   SetSort(null,null,true);
+ }
+ void CheckFieldEditing(string root){
+  var cache=EmptyCache(false);
+  var ring=Gear("Ring",9,"Insightful Strength +5","Mythic Weapon Boost +2");
+  var belt=Gear("Belt",4);
+  const string world="Server / 1";
+  string key=cache.Accounts[world];
+  ring.AccountKey=belt.AccountKey=key;
+  cache.Rows.AddRange(new[]{ring,belt});
+  Load(cache,Path.Combine(root,"optional.json"));
+  Check(ReadQueries()==null,"Start with an isolated query file");
+
+  ComboBox Picker(Rule r,string option)=>Controls<ComboBox>(last[r]).Single(b=>b.Items.Contains(option));
+  bool Blank(Rule r,string field,string op)=>r.Field==field&&r.AccountKey==null&&r.BonusType=="All"&&
+   r.Value==""&&r.Amount==null&&r.Op==op;
+  foreach(var layout in new[]{Stacked,Left}){
+   Box("LayoutMode").SelectedItem=layout;
+   var effect=Rule.Make("Effect","Strength","at least","5","Insightful");
+   Apply(new Query{Root=Rule.Group(false,effect)},null);
+   Check(grid.Items.Cast<Item>().SequenceEqual(new[]{ring})&&Controls<TextBox>(last[effect]).Single().Text=="5",
+    layout+" ranked effect shows only Ring");
+   Picker(effect,"Minimum level").SelectedItem="Minimum level";
+   Check(Blank(effect,"Minimum level","is")&&Controls<TextBox>(last[effect]).Single().Text==""&&
+    !query.Root.Valid(lists)&&grid.Items.Count==0&&Get<TextBlock>("RuleCount").Text=="Incomplete rules",
+    layout+" numeric switch clears the rank and shows incomplete results");
+   Picker(effect,"Effect").SelectedItem="Effect";
+   Check(Blank(effect,"Effect","any rank")&&Equals(Picker(effect,"Present").SelectedItem,"Present")&&
+    !Controls<TextBox>(last[effect]).Any()&&grid.Items.Count==0,layout+" Effect returns to Present without a rank");
+   Picker(effect,"Mythic boost").SelectedItem="Mythic boost";
+   Check(Blank(effect,"Mythic boost","+1 / +2")&&!Controls<TextBox>(last[effect]).Any()&&
+    grid.Items.Cast<Item>().SequenceEqual(new[]{ring}),layout+" Mythic preset hides value and matches Ring");
+   Picker(effect,"Item name").SelectedItem="Item name";
+   Check(Blank(effect,"Item name","is")&&Controls<ComboBox>(last[effect]).Single(b=>b.IsEditable).Text==""&&
+    grid.Items.Count==0,layout+" switching to text requires a new value");
+  }
+
+  var account=Rule.Make("Server / account",world);
+  account.AccountKey=key;
+  var nested=Rule.Group(true,account,Rule.Make("Minimum level","9","above"));
+  Store("Original",new Query{World=world,AccountKey=key,Root=Rule.Group(false,nested)});
+  var bytes=File.ReadAllBytes(QueriesFile);
+  Check(ReadQueries()==null,"Read a saved nested account rule");
+  Apply(PrepareQuery("Original",m=>false),"Original");
+  var group=query.Root.Children.Single();
+  var leaf=group.Children[0];
+  Draw();
+  Check(Equals(Picker(leaf,"Server / account").SelectedItem,"Server / account")&&leaf.AccountKey==key&&
+   leaf.Value==world&&grid.Items.Count==2,"Redraw retains legacy account choice and identity");
+  Picker(leaf,"is present").SelectedItem="is present";
+  Check(leaf.AccountKey==key&&leaf.Value==world,"Operator-only change keeps hidden account data");
+  Picker(leaf,"Minimum level").SelectedItem="Minimum level";
+  Check(Blank(leaf,"Minimum level","is")&&!query.Root.Valid(lists)&&grid.Items.Count==0&&
+   bytes.SequenceEqual(File.ReadAllBytes(QueriesFile)),"Incomplete numeric edit leaves saved bytes unchanged");
+  Apply(PrepareQuery("Original",m=>false),"Original");
+  group=query.Root.Children.Single();
+  leaf=group.Children[0];
+  var sibling=group.Children[1];
+  Picker(leaf,"Item name").SelectedItem="Item name";
+  Check(Blank(leaf,"Item name","is")&&group.Any&&group.Children.SequenceEqual(new[]{leaf,sibling})&&
+   query.AccountKey==key&&query.World==world&&saved["Original"].Root.AccountRules().Single().AccountKey==key,
+   "Field change clears only the leaf identity and preserves scope, siblings and original");
+  var editor=Controls<ComboBox>(last[leaf]).Single(b=>b.IsEditable);
+  editor.ApplyTemplate();editor.SelectedItem="Belt";
+  Check(query.Root.Valid(lists)&&grid.Items.Cast<Item>().SequenceEqual(new[]{belt}),"Completed edit matches Belt");
+  var expected=serializer.Serialize(query);
+  Store("Edited",query);
+  Check(ReadQueries()==null,"Reopen both saved queries");
+  Apply(PrepareQuery("Edited",m=>false),"Edited");
+  Check(serializer.Serialize(query)==expected&&grid.Items.Cast<Item>().SequenceEqual(new[]{belt})&&
+   saved["Original"].Root.AccountRules().Single().AccountKey==key,"Edited query round-trips without changing the original");
+  Apply(new Query(),null);
  }
  void CheckRules(){
   var strength=Bonus.Read("Insightful Strength +4");
