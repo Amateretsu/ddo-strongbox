@@ -10,7 +10,7 @@ Open [GitHub Releases](https://github.com/Amateretsu/ddo-strongbox/releases) and
 
 ## Use
 
-Run DDO-Strongbox.exe on Windows with .NET Framework 4.8. Open your characters and banks in the game with Trove installed, then click Refresh in DDO Strongbox. Missing cache records can leave gaps.
+Run DDO-Strongbox.exe on Windows with .NET Framework 4.8. Quest Search and Collector work before Trove has saved an inventory. To see ownership, open your characters and banks in the game with Trove enabled, then click Refresh in Inventory. Missing cache records can leave gaps. If the Trove folder disappears after a successful load, Strongbox keeps the previous inventory visible and warns you.
 
 - Search by item name or use Quick to select slots, categories and an inclusive ML range. Enter a value or drag a handle. Press Enter to apply typed changes or Escape to undo a pending edit.
 - Advanced supports nested rules and saved queries. Hidden categories apply in either mode.
@@ -23,11 +23,11 @@ Collector excludes standard weapons from both lists and completion counts, inclu
 
 ## Convert a local DDOBuilderV2 installation
 
-The converted catalog serves as a fallback. Refresh keeps using the bundled snapshot when it loads successfully.
+In Settings, **Catalog source** shows which catalog is active. Choose **Built-in database** for the bundled snapshot (the default), **Locally converted database** for the converter output, or **Automatic local import** for a nearby Builder installation. Save settings and click Refresh in Inventory. If the selected local source fails, Strongbox tries the built-in database and records a warning in Cache Coverage. Your choice is retained for the next attempt.
 
 1. Start DDO-Strongbox-Catalog-Converter.exe and browse to DDOBuilderV2, its DataFiles directory or a checkout containing Output\DataFiles.
 2. Choose Convert catalog. This reads Quests.xml and Items\*.item and optional ItemBuffs.xml, then copies only referenced images from ItemImages. It does not modify the source files or download data.
-3. Start DDO Strongbox or click Refresh on Inventory. Run the converter again after updating DDOBuilderV2. The converter replaces the previous catalog after validation. Previously copied icons can remain in the local cache.
+3. In Strongbox Settings choose **Locally converted database**, save settings and click Refresh in Inventory. Run the converter again after updating DDOBuilderV2. The converter replaces the previous catalog after validation. Previously copied icons can remain in the local cache.
 
 The catalog stores item names, levels, types, drop locations, quest or source labels, pack assignments and local image keys. It includes structured item effects and excludes descriptions and sets. Run the current converter again to add effects to an older catalog.
 
@@ -39,7 +39,9 @@ The effect picker includes unowned effects. Explicit Trove types take priority o
 
 ## Quest matching
 
-The viewer uses the embedded catalog and icons first. If the catalog is missing or unreadable, it tries your converted catalog, then a DDOBuilderV2 folder beside the viewer or DDOBuilder.exe in the viewer directory. Automatic import reads data in memory at startup and on Refresh, leaving saved files untouched. Quest matching recognizes epic names.
+The viewer tries the selected source first, then any remaining sources in the order built-in, converted, automatic. Automatic import reads a DDOBuilderV2 folder beside the viewer or an installation with DDOBuilder.exe in the viewer directory. It reads data in memory at startup and on Refresh without copying images or changing saved files.
+
+Quest Search and Collector index additional semicolon-separated locations when a complete quest name matches the location list. For example, Amara's Belt appears under both A New Invasion and Tower of Despair. Item search lists the item once, and Collector counts it once per pack and minimum level. Older converted catalogs use known primary quest names for matching. Convert again to include the full list of quest and epic names.
 
 The standard build requires catalog/catalog.json and catalog/Icons.resources. The latter contains PNG streams keyed by their lowercase SHA-256 hashes. Run build.ps1 -Test -VerifyReproducible and then tests/verify_catalog.ps1 in Windows PowerShell. Each release embeds the snapshot at that revision. To refresh the snapshot, review and replace both files together and update the expected counts in the verification script. The build does not download newer Builder releases.
 

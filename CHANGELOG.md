@@ -3,6 +3,14 @@
 - Strengthen rule matching tests and add a local pilot that checks whether the suite detects deliberate changes.
 - Add release package verification and a disposable profile recovery rehearsal for maintainers.
 
+## 0.1.0-beta.40
+
+- Merged pull request #27.
+
+- Browse Quest Search and Collector before Trove creates its cache. Refresh preserves a previously loaded inventory when the folder disappears.
+- Find items under each verified drop quest without double-counting them within a pack.
+- Choose built-in, converted or automatically imported data in Settings. The converter explains how to activate its output.
+
 ## 0.1.0-beta.39
 
 - Merged pull request #24.

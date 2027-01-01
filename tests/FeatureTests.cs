@@ -445,6 +445,17 @@ partial class View {
   Check(exact.Built.Any(b=>b.Label=="Strength"&&b.Value==2&&b.V2)&&variant.Built.Length==0&&possible.Built.Length==0,
    "Supplemental effects stay on exact name and ML");
   var prior=File.ReadAllBytes(output);
+  var converter=System.Reflection.Assembly.LoadFile(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"DDO-Strongbox-Catalog-Converter.exe"));
+  var run=converter.GetType("Converter").GetMethod("Run",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static);
+  var message=(string)run.Invoke(null,new object[]{folder,Path.Combine(root,"instructions.json")});
+  Check(message.Contains(Converted)&&message.Contains("Settings")&&message.Contains("Refresh"),
+   "Conversion explains how to activate the saved catalog");
+  var single=Path.Combine(root,"Single");
+  Directory.CreateDirectory(Path.Combine(single,"Items"));
+  File.Copy(Path.Combine(data,"Quests.xml"),Path.Combine(single,"Quests.xml"));
+  File.WriteAllText(Path.Combine(single,"Items","one.item"),"<Items><Item><Name>Ring</Name><MinLevel>1</MinLevel><DropLocation>Vault; Vault, Lower</DropLocation></Item></Items>");
+  var summary=(string)run.Invoke(null,new object[]{single,Path.Combine(root,"single.json")});
+  Check(summary.StartsWith("1 item "),"Converter reports one item for a single record with two quests");
   File.WriteAllText(Path.Combine(data,"Quests.xml"),@"<Quests>
    <Quest><Name>Vault</Name><EpicName>Return, Vault</EpicName><AdventurePack>Short</AdventurePack></Quest>
    <Quest><Name>Vault, Lower</Name><AdventurePack>Long</AdventurePack></Quest>
@@ -454,13 +465,45 @@ partial class View {
   Check(ConvertFixture(folder,epic)==0&&QuestCatalog.Read(epic).Items.Any(x=>
    x.Name=="Ring"&&x.ML==5&&x.Quest=="Return, Vault"&&x.Pack=="Short"&&!x.Other),
    "Epic quest label with comma uses its original quest pack");
+  File.WriteAllText(file,xml.Replace("Vault, Lower, Chest",
+   "Vault, Lower, Chest; Return, Vault, Chest; Vault; vault; Vaulted; Unknown vendor"));
+  var multi=Path.Combine(root,"multi.json");
+  Check(ConvertFixture(folder,multi)==0,"Multi-source conversion succeeds");
+  var multiCache=EmptyCache(false);
+  var owned=Gear("Ring",5);
+  multiCache.Rows.Add(owned);
+  var indexed=new InventoryState(multiCache,multi,root);
+  var links=indexed.drops.Where(d=>d.Name=="Ring"&&d.ML==5).ToList();
+  Check(links.Count==3&&owned.Quests.SetEquals(new[]{"Vault, Lower","Return, Vault","Vault"})&&
+   owned.Packs.SetEquals(new[]{"Long","Short"})&&links.All(d=>d.Exact.Single()==owned),
+   "Index each verified quest once including commas and secondary packs");
+  var shortPack=CollectionPack.Build(links).Single(p=>p.Name=="Short");
+  Check(shortPack.Total==1&&shortPack.Collected==1&&shortPack.Groups(false).Count==2&&indexed.localCatalog.Items.Count==5,
+   "Two quests in one pack contribute just one owned item");
+  CommitInventory(indexed);
+  OpenPane("quest",LootWindow);
+  var host=(DockPanel)((Border)active.Content).Child;
+  var search=host.Children.OfType<WrapPanel>().Single().Children.OfType<TextBox>().Single();
+  var results=host.Children.OfType<Grid>().Single().Children.OfType<DataGrid>().Single();
+  search.Text="Ring";reloadQuest();
+  Check(results.Items.Count==2&&results.Items.Cast<Drop>().Count(d=>d.ML==5)==1,"Item search keeps distinct levels without duplicate locations");
+  search.Text="Return, Vault";reloadQuest();
+  Check(results.Items.Cast<Drop>().Single().Exact.Single()==owned,"Secondary quest search shows the owned copy");
+  active.Float.Close();
+  var legacy=QuestCatalog.Read(multi);
+  legacy.Locations=null;
+  legacy.Save(multi);
+  var oldIndex=new InventoryState(EmptyCache(false),multi,root);
+  Check(oldIndex.drops.Count(d=>d.Name=="Ring"&&d.ML==5)==2,
+   "Older catalogs only infer secondary quests established by another primary record");
+  File.WriteAllText(file,xml.Replace("Vault, Lower, Chest","Return, Vault, Chest"));
   var app=Path.Combine(root,"Portable");
   Directory.CreateDirectory(app);
   var adjacent=Path.Combine(app,"DDOBuilderV2");
   Directory.Move(folder,adjacent);
   var missing=Path.Combine(root,"absent.json");
-  InventoryState Probe(string path,Func<Stream> embedded=null)=>
-   new InventoryState(EmptyCache(false),path,root,app,embedded);
+  InventoryState Probe(string path,Func<Stream> embedded=null,string choice=BuiltIn)=>
+   new InventoryState(EmptyCache(false),path,root,app,embedded,choice);
   var imported=Probe(missing);
   Check(imported.drops.Count==5&&imported.drops.Any(d=>d.Quest=="Return, Vault")&&
    imported.catalogStatus.StartsWith("DDOBuilderV2")&&!File.Exists(missing)&&
@@ -474,10 +517,24 @@ partial class View {
    "Damaged preload reports a warning and falls back to local catalog");
   var bad=Path.Combine(root,"bad-catalog.json");
   File.WriteAllText(bad,"{");
+  var converted=Probe(output,()=>File.OpenRead(epic),Converted);
+  Check(converted.catalogStatus.StartsWith("Local")&&converted.drops.Any(d=>d.Quest=="Vault, Lower"),
+   "Explicit converted choice overrides the built-in catalog");
+  var automatic=Probe(output,()=>File.OpenRead(output),Automatic);
+  Check(automatic.catalogStatus.StartsWith("DDOBuilderV2")&&automatic.drops.Any(d=>d.Quest=="Return, Vault"),
+   "Automatic import reads Builder before the converted and bundled catalogs");
+  foreach(string path in new[]{missing,bad}){
+   var recovery=Probe(path,()=>File.OpenRead(epic),Converted);
+   Check(recovery.catalogStatus.StartsWith("Preloaded")&&recovery.catalogStatus.Contains("warning")&&
+    recovery.db.Notes.Any(n=>n.Contains("Local")),"Missing or broken selection warns and uses built-in data");
+  }
   var fallback=Probe(bad);
   Check(fallback.drops.Count==5&&fallback.db.Notes.Count>0&&File.ReadAllText(bad)=="{",
    "Damaged local catalog remains untouched during automatic import");
   Directory.Move(adjacent,folder);
+  var noBuilder=Probe(output,()=>File.OpenRead(epic),Automatic);
+  Check(noBuilder.catalogStatus.StartsWith("Preloaded")&&noBuilder.db.Notes.Any(n=>n.Contains("DDOBuilderV2")),
+   "Missing Builder falls back to built-in before converted");
   Check(Probe(missing).drops.Count==0,"Missing optional sources leave catalog empty");
   File.WriteAllText(file,xml.Replace("<MinLevel>5</MinLevel>",""));
   var invalid=File.ReadAllBytes(file);

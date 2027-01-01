@@ -9,7 +9,10 @@ using System.Windows.Media;
 using System.Windows.Controls.Primitives;
 
 partial class View {
+ const string BuiltIn="Built-in database",Converted="Locally converted database",Automatic="Automatic local import";
+ static readonly string[] CatalogChoices={BuiltIn,Converted,Automatic};
  class Preferences {
+  public string CatalogSource {get;set;}=BuiltIn;
   public string Appearance {get;set;}="Dark";
   public string Accent {get;set;}="";
   public string Layout {get;set;}
@@ -46,7 +49,7 @@ partial class View {
   }catch(Exception err){MessageBox.Show(owner,err.Message,"Could not save settings");return false;}
  }
 
- Action syncCategories;
+ Action syncCategories,refreshCatalogStatus;
  void RememberCategories(){
   var next=serializer.Deserialize<Preferences>(serializer.Serialize(prefs));
   next.VisibleCategories=switches.Where(p=>p.Value.IsChecked!=true).Select(p=>p.Key.ToString()).ToArray();
@@ -62,7 +65,7 @@ partial class View {
   var layout=new DockPanel{Background=Theme.Brush("Paper")};
   bool confirmed=false;
   void ClosePage(){confirmed=true;win.Close();}
-  win.Closed+=(s,e)=>{syncCategories=null;settingsPage=null;previewMode=previewHex=null;Appearance();};
+  win.Closed+=(s,e)=>{syncCategories=null;refreshCatalogStatus=null;settingsPage=null;previewMode=previewHex=null;Appearance();};
   var title=new DockPanel{Background=Theme.Brush("Card")};
   var back=new Button{Content="←  Back to inventory"};
   back.Background=Theme.Brush("Panel");back.Foreground=Theme.Brush("Ink");
@@ -83,6 +86,14 @@ partial class View {
    return stack;
   }
   var appearance=AppearanceControls(Card("Appearance","Preview Graphite in light or dark mode. Save to keep these colors."));
+  var sourceCard=Card("Catalog source","Save settings, then click Refresh in Inventory. Automatic local import reads a nearby DDOBuilderV2 folder.");
+  var source=new ComboBox{ItemsSource=CatalogChoices};
+  System.Windows.Automation.AutomationProperties.SetName(source,"Catalog source");
+  sourceCard.Children.Add(source);
+  var status=new TextBlock{Margin=new Thickness(0,8,0,0),TextWrapping=TextWrapping.Wrap,Foreground=Theme.Brush("Muted")};
+  sourceCard.Children.Add(status);
+  refreshCatalogStatus=()=>status.Text="Active   "+(catalogStatus??"Waiting for inventory");
+  refreshCatalogStatus();
   var catalogCard=Card("Effect catalog","Review Trove discoveries and V2 effects, merge aliases, and set local bonus types.");
   var manage=Btn("Manage effects",()=>{if(library!=null)OpenPane("effect-catalog",CatalogWindow);});
   manage.HorizontalAlignment=HorizontalAlignment.Left;manage.IsEnabled=library!=null;
@@ -123,6 +134,7 @@ partial class View {
   actions.Children.Add(Btn("Show everything",()=>SetChecks(k=>false)));
   actions.Children.Add(Btn("Hide all categories",()=>SetChecks(k=>true)));
   void Populate(Preferences p){
+   source.SelectedItem=CatalogChoices.Contains(p.CatalogSource)?p.CatalogSource:BuiltIn;
    appearance.Mode.SelectedItem=Theme.Modes.Contains(p.Appearance)?p.Appearance:"Dark";
    appearance.Code.Text=Theme.Valid(p.Accent)?p.Accent:"";
    modes.SelectedIndex=Array.IndexOf(Modes,p.Layout)+1;
@@ -132,6 +144,7 @@ partial class View {
   }
   Populate(prefs);
   Preferences Form()=>new Preferences{Appearance=(string)appearance.Mode.SelectedItem,Accent=appearance.Hex,Layout=modes.SelectedIndex>0?(string)modes.SelectedItem:null,
+    CatalogSource=(string)source.SelectedItem,
     LastView=viewChoice.SelectedIndex==0,ViewName=viewChoice.SelectedIndex>1?(string)viewChoice.SelectedItem:null,
     Collapse=collapse.IsChecked==true,Sockets=sockets.IsChecked==true,
     VisibleCategories=checks.Where(k=>k.Value.IsChecked!=true).Select(k=>k.Key.ToString()).ToArray()};

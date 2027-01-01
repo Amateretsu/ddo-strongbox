@@ -126,9 +126,12 @@ partial class View {
     if(!global){
      if(d.GroupName==(string)quest.SelectedItem&&(pack.SelectedIndex==0||d.PackLabel==(string)pack.SelectedItem))records.Add(d);
     }else if(chosen!=null){
-     if(chosen.IsItem?Fields.Equal(d.ItemKey,chosen.Key):Fields.Equal(d.QuestKey,chosen.Key)&&d.Other==chosen.Other)records.Add(d);
-    }else if(Fields.Equal(d.ItemKey,term)||Fields.Equal(d.QuestKey,term))records.Add(d);
-    else if(d.ItemKey.IndexOf(term,StringComparison.OrdinalIgnoreCase)>=0||d.QuestKey.IndexOf(term,StringComparison.OrdinalIgnoreCase)>=0)partial.Add(d);
+     bool match=chosen.IsItem
+      ? !d.Secondary&&Fields.Equal(d.ItemKey,chosen.Key)
+      : Fields.Equal(d.QuestKey,chosen.Key)&&d.Other==chosen.Other;
+     if(match)records.Add(d);
+    }else if((!d.Secondary&&Fields.Equal(d.ItemKey,term))||Fields.Equal(d.QuestKey,term))records.Add(d);
+    else if((!d.Secondary&&d.ItemKey.IndexOf(term,StringComparison.OrdinalIgnoreCase)>=0)||d.QuestKey.IndexOf(term,StringComparison.OrdinalIgnoreCase)>=0)partial.Add(d);
    }
    records.AddRange(partial);
    var scope=chosen!=null?chosen.Type+"   /   All packs":global?"Searching all packs and quests":"";
