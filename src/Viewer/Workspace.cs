@@ -25,7 +25,7 @@ partial class View {
  Button inventoryTab;
  FrameworkElement inventory;
  Border shade;
- Action reloadHidden,reloadQuest,reloadExceptions;
+ Action reloadHidden,reloadQuest,reloadExceptions,reloadCollector;
  void InitWorkspace(){
   inventory=(FrameworkElement)w.Content;w.Content=null;
   desktop=new Grid();
@@ -84,6 +84,7 @@ partial class View {
    foreach(var other in panes.Where(i=>i.Previous==p))other.Previous=null;
    if(key=="hidden")reloadHidden=null;
    if(key=="quest")reloadQuest=null;
+   if(key=="collector")reloadCollector=null;
    if(key=="exceptions")reloadExceptions=null;
    if(p.Prompt){
     if(shade!=null)desktop.Children.Remove(shade);

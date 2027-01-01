@@ -66,7 +66,8 @@ partial class View {
   Hook("Examples",Examples);
   Hook("Compare",Compare);
   Get<DockPanel>("TopBar").SizeChanged+=(s,e)=>{
-   bool compact=e.NewSize.Width<1050;
+   bool compact=e.NewSize.Width<1220;
+   Get<StackPanel>("Brand").Visibility=e.NewSize.Width<1080?Visibility.Collapsed:Visibility.Visible;
    Get<Button>("Refresh").Content=e.NewSize.Width<910?"↻":"↻   Refresh";
    Get<Button>("Refresh").ToolTip="Refresh inventory";
    System.Windows.Automation.AutomationProperties.SetName(Get<Button>("Refresh"),"Refresh");
@@ -74,9 +75,10 @@ partial class View {
    Get<Border>("QuickBox").Width=compact?185:255;
    Get<TextBlock>("NameHint").Text=compact?"Find item by name":"Find item by name   (Ctrl+F)";
    Get<Button>("Refresh").Padding=compact?new Thickness(10,8,10,8):new Thickness(18,8,18,8);
-   Get<TextBlock>("Status").Visibility=e.NewSize.Width<980?Visibility.Collapsed:Visibility.Visible;
+   Get<TextBlock>("Status").Visibility=e.NewSize.Width<1100?Visibility.Collapsed:Visibility.Visible;
   };
   Hook("Loot",()=>{if(db!=null)OpenPane("quest",LootWindow);});
+  Hook("Collector",()=>{if(db!=null)OpenPane("collector",CollectorWindow);});
   grid.MouseDoubleClick+=(s,e)=>{if(ItemsControl.ContainerFromElement(grid,e.OriginalSource as DependencyObject) is DataGridRow)Compare();};
   Hook("Saved",Saved);
   Hook("Save",Save);
