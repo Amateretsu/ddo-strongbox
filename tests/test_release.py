@@ -3,7 +3,6 @@
 import os
 from pathlib import Path
 import runpy
-import subprocess
 import shutil
 import textwrap
 import subprocess
@@ -85,6 +84,30 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("head="+BRANCH, calls.call_args_list[2].args)
         self.assertIn("base=main", calls.call_args_list[2].args)
         self.assertIsNone(release["prepare"](self.base+"^1", 3))
+
+    def test_only_fresh_app_proposal_emits_merge_inputs(self):
+        fn = release["plan"]
+        output = Path("outputs")
+
+        def simulated(path, *args):
+            if "/commits/" in path:
+                return [self.pull(self.base, "feature")]
+            if "GET" in args:
+                return []
+            pr = self.pull(self.base)
+            pr.update(html_url="example/pull/5", user={"login": "strongbox[bot]"})
+            pr["head"]["sha"] = git("rev-parse", "origin/"+BRANCH)
+            return pr
+
+        with patch.dict(fn.__globals__, api=simulated), patch.dict(
+                os.environ, GITHUB_OUTPUT=str(output), RELEASE_APP_SLUG="strongbox"):
+            fn(REPO, self.base)
+            head = git("rev-parse", "origin/"+BRANCH)
+            self.assertEqual(output.read_text().splitlines(), ["proposal=5", "branch="+BRANCH, "head="+head])
+            output.unlink()
+            git("switch", "-q", "main")
+            fn(REPO, self.base)
+            self.assertFalse(output.exists())
 
     def test_reuse_pending_branch_and_skip_reserved_numbers(self):
         git("tag", TAG)
@@ -174,6 +197,80 @@ class ReleaseTests(unittest.TestCase):
             check(REPO, sha, self.pull(sha, "feature")["head"])
         self.assertIsNone(check(REPO, self.base, self.pull(self.base, "feature")["head"]))
 
+
+
+class AutomaticReleaseTests(unittest.TestCase):
+    def setUp(self):
+        self.sha, self.base = "a"*40, "b"*40
+        self.pr = dict(state="open", number=9, draft=False, changed_files=2, commits=1,
+                       user=dict(login="strongbox[bot]"), mergeable_state="clean",
+                       base=dict(sha=self.base, ref="main", repo=dict(full_name=REPO)),
+                       head=dict(sha=self.sha, ref=BRANCH, repo=dict(full_name=REPO)))
+        self.run = dict(id=123, head_sha=self.sha, head_branch=BRANCH, event="pull_request",
+                        head_repository=dict(full_name=REPO), conclusion="success")
+        self.jobs = [dict(name=n, conclusion="success") for n in ("build", "release-tests")]
+        self.merges = []
+
+    def fake(self, path, *args):
+        if path.endswith("/pulls/9"):
+            return self.pr
+        if "/workflows/build.yml/runs?" in path:
+            return {"workflow_runs": [self.run]}
+        if path.endswith("/123/jobs"):
+            return {"jobs": self.jobs}
+        if path.endswith("/pulls/9/merge"):
+            self.merges.append(args)
+            return {"merged": True}
+        self.fail(path)
+
+    def attempt(self):
+        fn = release["merge_proposal"]
+        with patch.dict(fn.__globals__, api=self.fake), patch("time.sleep"), patch("builtins.print"):
+            fn(REPO, self.base, "9", BRANCH, self.sha, "strongbox")
+
+    def test_success_merges_only_verified_sha(self):
+        self.attempt()
+        self.assertEqual(self.merges, [("--method", "PUT", "-f", "sha="+self.sha,
+                                        "-f", "merge_method=squash")])
+
+    def test_refuse_untrusted_or_changed_proposals(self):
+        for target, key, value in [
+                (self.pr["head"], "ref", "feature/dev"), (self.pr["head"], "sha", "c"*40),
+                (self.pr["head"]["repo"], "full_name", "other/fork"),
+                (self.pr["base"], "sha", "d"*40), (self.pr["base"], "ref", "dev"),
+                (self.pr["user"], "login", "other[bot]"), (self.pr, "draft", True),
+                (self.pr, "commits", 2), (self.pr, "changed_files", 3),
+                (self.pr, "mergeable_state", "blocked"), (self.pr, "state", "closed")]:
+            with self.subTest(key=key), patch.dict(target, {key:value}):
+                self.attempt()
+                self.assertFalse(self.merges)
+
+    def test_missing_failed_skipped_or_duplicate_checks_never_merge(self):
+        for state in ("failure", "skipped", "cancelled", None):
+            for job in self.jobs:
+                with patch.dict(job, conclusion=state):
+                    self.attempt()
+        self.jobs.pop()
+        self.attempt()
+        self.jobs.append(self.jobs[0])
+        self.attempt()
+        self.assertFalse(self.merges)
+
+    def test_wrong_run_never_merges(self):
+        for key, value in [("head_sha", "f"*40), ("head_branch", "dev"),
+                           ("event", "push"), ("conclusion", "failure"),
+                           ("head_repository", {"full_name": "other/fork"})]:
+            with patch.dict(self.run, {key:value}):
+                self.attempt()
+        self.assertFalse(self.merges)
+
+    def test_no_automation_without_new_app_proposal(self):
+        fn = release["candidate"]
+        self.assertIsNone(fn(None, BRANCH, self.sha, "strongbox"))
+        self.assertIsNone(fn(self.pr, BRANCH, self.sha, ""))
+        self.assertIsNone(fn(self.pr, BRANCH, self.base, "strongbox"))
+        self.assertIsNone(fn(self.pr, "feature/dev", self.sha, "strongbox"))
+        self.assertEqual(fn(self.pr, BRANCH, self.sha, "strongbox"), 9)
 
 class PublishTests(unittest.TestCase):
     def publish(self, pr=None, fail=False, existing=False):

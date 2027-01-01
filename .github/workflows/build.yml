@@ -37,14 +37,26 @@ jobs:
     outputs:
       tag: ${{ steps.plan.outputs.tag }}
       pr: ${{ steps.plan.outputs.pr }}
+      proposal: ${{ steps.plan.outputs.proposal }}
+      branch: ${{ steps.plan.outputs.branch }}
+      head: ${{ steps.plan.outputs.head }}
     steps:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
+      - id: proposer
+        if: vars.RELEASE_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: read
+          permission-pull-requests: write
       - id: plan
         name: Open a release PR or validate its merge
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.proposer.outputs.token || github.token }}
+          RELEASE_APP_SLUG: ${{ steps.proposer.outputs.app-slug }}
         run: python3 .github/bump.py plan
 
   build:
@@ -91,6 +103,37 @@ jobs:
             dist/NOTICE.md
             dist/BRANDING.md
             dist/THIRD-PARTY-NOTICES.md
+
+  merge-release:
+    needs: [version, build]
+    if: >-
+      ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.version.outputs.proposal != '' && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: merger
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-actions: read
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Verify both release PR jobs and merge only the generated commit
+        env:
+          GH_TOKEN: ${{ steps.merger.outputs.token }}
+          RELEASE_APP_SLUG: ${{ steps.merger.outputs.app-slug }}
+          PROPOSAL: ${{ needs.version.outputs.proposal }}
+          BRANCH: ${{ needs.version.outputs.branch }}
+          HEAD_SHA: ${{ needs.version.outputs.head }}
+        run: python3 .github/bump.py merge
 
   release:
     needs: [version, build]

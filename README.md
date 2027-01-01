@@ -91,10 +91,18 @@ Refresh time includes reading the cache, preparing the catalog and updating the 
 
 1. Merge features through normal pull requests to main. Leave the version unchanged and put release notes immediately below the changelog title. The workflow checks that a main push belongs to an exact merged PR. Direct pushes, ordinary PR checks and manual runs build only.
 2. After a feature merge, Actions proposes the next available beta on a `release/vX.Y.Z-beta.N` branch. It opens a dedicated PR against main or reuses the pending proposal. If Actions cannot create PRs, follow the comparison link in the warning to open it manually. Keep main protected. No direct push to main or bypass permission is needed.
-3. Review the release PR. Only [Version.cs](src/Shared/Version.cs) and [CHANGELOG.md](CHANGELOG.md) should change. Check the release notes for all changes since the last tag, including any later merges. If GitHub asks, select **Approve workflows to run** on the PR. Wait for checks and review before merging. Use a merge commit or squash merge so the complete version change is reviewed as one update to main.
+3. Only [Version.cs](src/Shared/Version.cs) and [CHANGELOG.md](CHANGELOG.md) should change in the release PR. When the release App is configured, the main workflow can squash-merge its own fresh proposal after verification. Otherwise, check the release notes for all changes since the last tag, select **Approve workflows to run** if prompted and wait for checks before merging manually. Use a merge commit or squash merge.
 4. The merged release PR runs the Windows build on the exact main commit. After tests, packaging and checksum verification, Actions creates an annotated tag on that commit and publishes a GitHub prerelease with both executables, SHA-256 files, matching source, license and notices. No second version PR is opened. A manually pushed matching version tag still creates a draft only.
 
-The workflow requests contents write access for release branches, tags and releases, and pull request write access for proposals. It never approves or merges a PR. Retry the failed run for the same merge to reuse its proposal or matching tag. An existing tag on another commit stops publication. Existing release assets stay unchanged. Inspect any partial draft before publishing.
+Retrying the same merge reuses its pending proposal or matching tag. An existing tag on another commit stops publication. Existing release assets stay unchanged. Inspect any partial draft before publishing.
+
+### Review and release automation
+
+Development merges stay manual. The main branch rules request Copilot review on eligible, ready PRs and new pushes. Copilot feedback is advisory. Require both GitHub Actions checks (`release-tests` and `build`) and an up-to-date branch. Keep the original PR, deletion and force-push protections in place.
+
+For unattended release PRs, install a dedicated private GitHub App only on this repository with **Actions read**, **Contents read and write** and **Pull requests read and write**. No webhook, administration permission or ruleset bypass is needed. Store the PEM as the Actions secret `RELEASE_APP_PRIVATE_KEY`, then set the Actions variable `RELEASE_APP_CLIENT_ID` to the App client ID. Leave the variable unset for manual release PRs. Remove the variable to disable future automatic proposals through the App.
+
+The main workflow passes the new PR number and locally generated commit to the merge job. It checks the PR workflow for that exact head for up to ten minutes. Both jobs must succeed. The PR must still belong to the App, target the same main revision, contain the original single commit and two files, and be cleanly mergeable. The merge request pins that commit. Existing, edited, stale or blocked proposals require manual review. The workflow never submits an approval or executes PR code with the App token.
 
 Run `python -B tests/test_release.py` with Python 3.10 or newer, Git and Bash (included with Git for Windows) to test this flow locally. The tests use temporary file-only Git repositories and simulated GitHub API responses.
 
