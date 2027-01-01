@@ -1,5 +1,9 @@
 # DDO Strongbox release history
 
+## 0.1.0-beta.38
+
+- Merged pull request #22.
+
 - Add repeatable local performance comparisons and raw benchmark reports for developers.
 
 ## 0.1.0-beta.37
