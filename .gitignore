@@ -1,4 +1,7 @@
 *
+!/catalog/
+!/catalog/catalog.json
+!/catalog/Icons.resources
 !/src/
 !/src/Viewer/
 !/src/Viewer/Layouts.cs
@@ -46,6 +49,7 @@
 !/global.json
 !/tests/
 !/tests/test_build.ps1
+!/tests/verify_catalog.ps1
 !/tests/InventoryTests.cs
 !/tests/FeatureTests.cs
 !/tests/Benchmarks.cs

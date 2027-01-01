@@ -43,6 +43,7 @@ if ($LASTEXITCODE -or $selected -ne $pin) { throw "SDK resolution mismatch. Expe
 Write-Output "SDK $(Split-Path $sdk -Leaf), Roslyn $((Get-Item $roslyn).VersionInfo.ProductVersion)"
 Write-Output "Roslyn C# SHA-256 $((Get-FileHash $roslyn -Algorithm SHA256).Hash)"
 $viewerSources = @(
+    'src/Converter/BuilderCatalog.cs'
     'src/Viewer/Inventory/Cache.cs'
     'src/Viewer/Filters/Rules.cs'
     'src/Viewer/View.cs'
@@ -83,6 +84,8 @@ $converterSources = @(
     'src/Shared/Version.cs'
 )
 $inputs = $viewerSources + $converterSources + @('assets/Strongbox.ico','src/Viewer/View.xaml','build.ps1','global.json','CHANGELOG.md')
+$catalogInputs = @('catalog/catalog.json','catalog/Icons.resources')
+$inputs += $catalogInputs
 $checks = @()
 if ($Test) { $checks += 'tests/InventoryTests.cs','tests/FeatureTests.cs' }
 if ($Benchmark) { $checks += 'tests/Benchmarks.cs' }
@@ -90,7 +93,7 @@ $files = [ordered]@{}
 foreach ($relative in (($inputs + $checks) | Sort-Object -Unique)) {
     if (!(Test-Path -LiteralPath $relative -PathType Leaf)) {
         $targets = @()
-        if ($relative -in $viewerSources -or $relative -eq 'src/Viewer/View.xaml') { $targets += 'viewer' }
+        if ($relative -in $viewerSources -or $relative -in $catalogInputs -or $relative -eq 'src/Viewer/View.xaml') { $targets += 'viewer' }
         if ($relative -in $converterSources) { $targets += 'converter' }
         if ($relative -in $checks) { $targets += 'verification' }
         if (!$targets) { $targets = 'viewer and converter' }
@@ -105,6 +108,8 @@ foreach ($source in Get-ChildItem -LiteralPath src -File -Filter '*.cs' -Recurse
 Write-Output "View.xaml SHA-256 $($files['src/Viewer/View.xaml'])"
 $common = @('/nologo','/nostdlib','/deterministic+','/optimize+','/target:winexe','/win32icon:assets/Strongbox.ico')
 $viewerFlags = $common + '/resource:src/Viewer/View.xaml,View.xaml'
+$viewerFlags += '/resource:catalog/catalog.json,Strongbox.Catalog.json','/resource:catalog/Icons.resources,Strongbox.Icons.resources'
+Write-Output 'Embedding catalog and artwork in DDO-Strongbox.exe'
 $converterFlags = $common + '/define:CONVERTER'
 New-Item -ItemType Directory -Path dist -Force | Out-Null
 $exe = 'dist\DDO-Strongbox.exe'

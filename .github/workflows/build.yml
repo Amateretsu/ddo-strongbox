@@ -125,6 +125,9 @@ jobs:
           name: Strongbox-regression-results
           path: dist/regression-results.json
           if-no-files-found: error
+      - name: Verify offline catalog and every embedded icon
+        shell: powershell
+        run: ./tests/verify_catalog.ps1
       - name: Retain build diagnostics separately from release assets
         uses: actions/upload-artifact@v7
         with:

@@ -107,6 +107,17 @@ partial class View {
     "{\"SchemaVersion\":4,\"Server\":\"Test\",\"Name\":\"Alex\","+body+"}");
   }
   Write("A","Alex-inventory",@"""Inventory"":[
+   {""Name"":""Single"",""TreasureType"":""Named""},
+   {""Name"":""Empty"",""TreasureType"":""Named"",""Quantity"":0},
+   {""Name"":""Stack"",""TreasureType"":""Named"",""Quantity"":12},
+   {""Name"":""Unspecified"",""TreasureType"":""Random""}]");
+  Write("A","account",@"""SharedBank"":{""Items"":{""1"":{""Name"":""Bank"",""TreasureType"":""Named"",""Quantity"":null}}}");
+  var qty=new Cache().Rows.ToDictionary(x=>x.Name);
+  Check(qty["Single"].Quantity==1&&qty["Bank"].Quantity==1&&Rule.Make("Quantity","1").Accept(qty["Single"],false),
+   "Named loot defaults to one in inventory, banks and filters");
+  Check(qty["Empty"].Quantity==0&&qty["Stack"].Quantity==12&&qty["Unspecified"].Quantity==null,
+   "Explicit counts and unknown random loot quantities are preserved");
+  Write("A","Alex-inventory",@"""Inventory"":[
    {""Name"":""Gem"",""Container"":""Inventory"",""TabName"":""Gear"",""BagName"":""Gem Bag""},
    {""Name"":""Cloak"",""Container"":""Equipped"",""TabName"":""Gear""}]");
   Write("A","account",@"""SharedBank"":{""Items"":{""1"":{""Name"":""Ring"",""TabName"":""Gear"",""Container"":""Inventory""}}}");

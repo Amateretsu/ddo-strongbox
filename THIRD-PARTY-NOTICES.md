@@ -4,7 +4,7 @@ DDO Strongbox is an independent inventory viewer. References to Dungeons & Drago
 
 ## Quest catalog
 
-DDO Strongbox Catalog Converter reads a user-selected local copy of [Maetrim’s DDOBuilderV2](https://github.com/Maetrim/DDOBuilderV2). DDO Strongbox includes no DDOBuilderV2 software, quest records or game artwork. Generated catalog data and icons are outside the software license grant. No redistribution rights to third-party material are granted here. Use only files you have permission to use.
+The viewer and matching source archive include a curated quest and item catalog and item artwork derived from [Maetrim's DDOBuilderV2 2.0.0.88](https://github.com/Maetrim/DDOBuilderV2/releases/tag/2.0.0.88). Strongbox normalizes location names and deduplicates icons. The original game artwork and third-party data remain subject to their respective owners' rights. The Strongbox software license does not grant redistribution rights to those materials.
 
 ## External software
 
