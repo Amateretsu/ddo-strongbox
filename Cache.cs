@@ -1,0 +1,140 @@
+﻿// SPDX-License-Identifier: MPL-2.0
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Web.Script.Serialization;
+using System.Text.RegularExpressions;
+
+public class Effect {
+ public string Description {get;set;}
+ public string Name {get;set;}
+ public List<Effect> SubEffects {get;set;}
+}
+public class Socket {
+ public string Name {get;set;}
+ public Effect Effect {get;set;}
+}
+public class Item {
+ public int? SortRank {get;set;}
+ public string RankDisplay {get;set;}
+ public string Description {get;set;}
+ public int? RechargesPerDay {get;set;}
+ public Exclusion Category {get;private set;}
+ public string TreasureType {get;set;}
+ public PhysicalInfo PhysicalDetails {get;set;}
+ public BindInfo BindingDetails {get;set;}
+ public SpellInfo Clicky {get;set;}
+ public long? Hardness {get;set;}
+ public string[] SetBonus1Description {get;set;}
+ public string[] SetBonus2Description {get;set;}
+ public string Name {get;set;}
+ public string Container {get;set;}
+ public string TabName {get;set;}
+ public string BagName {get;set;}
+ public string LastSeenUtc {get;set;}
+ public int? MinimumLevel {get;set;}
+ public int? Quantity {get;set;}
+ public string ItemType {get;set;}
+ public string ItemSubType {get;set;}
+ public string Binding {get;set;}
+ public string[] EquipsTo {get;set;}
+ public string SetBonus1Name {get;set;}
+ public string SetBonus2Name {get;set;}
+ public List<Effect> Effects {get;set;}
+ public List<Socket> AugmentSlots {get;set;}
+ public string Owner {get;set;}
+ public string Location {get;set;}
+ public string World {get;set;}
+ public string[] Sets {get;set;}
+ public string[] Names {get;set;}
+ public string[] Gems {get;set;}
+ public Bonus[] Built,Slotted; public HashSet<string> Quests=new HashSet<string>();
+ public int[] Boosts {get;set;}
+ public HashSet<string> Packs=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+ [System.Web.Script.Serialization.ScriptIgnore] public string LocalIcon {get;set;}
+ public string PackNames=>string.Join(" / ",Packs.OrderBy(n=>n));
+ public string Certainty => MinimumLevel.HasValue?"Confirmed":"Possible"; public string Type => ItemSubType ?? ItemType;
+ public string Slot => string.Join(", ",EquipsTo);
+ public string Set => string.Join("  /  ",Sets);
+ public string Mythic => string.Join(", ",Boosts.Select(n=>"+"+n));
+ public string Reaper => string.Join(" / ",Names.Where(n=>Regex.IsMatch(n,@"^Reaper(?: \w+)? Enchantment(?:: .+)?$")));
+ public string Place => string.Join("  /  ",new[]{Location,TabName,BagName}.Where(s=>!string.IsNullOrEmpty(s)));
+ public string Summary => string.Join("   /   ", Names);
+ public void Prepare(string world,string owner,string location){
+   World=world; Owner=owner; Location=location;
+   EquipsTo=(EquipsTo??new string[0]).Select(slot=>Fields.Equal(slot,"Armor")?"Chest":slot).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+   Sets=new[]{SetBonus1Name,SetBonus2Name}.Where(n=>!string.IsNullOrWhiteSpace(n)).ToArray();
+   Names=(Effects??new List<Effect>()).Select(e=>e.Name).Where(n=>!string.IsNullOrEmpty(n)).ToArray();
+   Category=InventoryCategories.Classify(this);
+   Built=Names.SelectMany(n=>Bonus.Parse(n,false,this)).ToArray();
+   AugmentSlots=AugmentSlots??new List<Socket>();
+   Gems=AugmentSlots.Where(s=>s.Effect!=null).SelectMany(s=>new[]{s.Effect}.Concat(s.Effect.SubEffects??new List<Effect>())).Select(e=>e.Name).Where(n=>!string.IsNullOrEmpty(n)).ToArray();
+   Slotted=Gems.SelectMany(n=>Bonus.Parse(n,true,this)).ToArray();
+   Boosts=Names.Select(n=>Regex.Match(n,@"^Mythic .+ Boost \+([1-4])$")).Where(m=>m.Success).Select(m=>int.Parse(m.Groups[1].Value)).ToArray();
+ }
+
+}
+public class Bank {
+ public Dictionary<string,Item> Items {get;set;}
+ public int? LastReportedTotalItems {get;set;}
+}
+public class Snapshot {
+ public string Name {get;set;}
+ public string Server {get;set;}
+ public int SchemaVersion {get;set;}
+ public List<Item> Inventory {get;set;}
+ public Bank PersonalBank {get;set;}
+ public Bank ReincarnationBank {get;set;}
+ public Bank SharedBank {get;set;}
+ public Bank CraftingBank {get;set;}
+}
+class Cache {
+ public List<Item> Rows=new List<Item>();
+ public List<string> Notes=new List<string>();
+ public static string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),@"AppData\Local\DungeonHelperData\plugins\Trove");
+ void AddBank(Bank bank,string owner,string location,string world){
+   if(bank==null)return;
+   var data=bank.Items??new Dictionary<string,Item>();
+   if(location!="Crafting storage"&&bank.LastReportedTotalItems.HasValue&&bank.LastReportedTotalItems!=data.Count)
+     Notes.Add($"{owner??world} / {location} has {data.Count} cached records and {bank.LastReportedTotalItems} last reported.");
+   foreach(var x in data.Values){
+     x.Prepare(world,owner,location); Rows.Add(x);
+   }
+ }
+ public Cache(){
+   var parser=new JavaScriptSerializer{MaxJsonLength=int.MaxValue};
+   if(!Directory.Exists(Root))throw new IOException("Trove folder missing at "+Root);
+   foreach(string server in Directory.GetDirectories(Root)){
+    int id=0;
+    foreach(string folder in Directory.GetDirectories(server).OrderBy(s=>s)){
+     var files=Directory.GetFiles(folder,"*.json").Where(f=>Path.GetFileName(f)=="account.json"||f.EndsWith("-inventory.json")||f.EndsWith("-bank.json")).ToArray();
+     if(files.Length==0)continue;
+     id++;
+     var inv=new HashSet<string>();var banks=new HashSet<string>();
+     if(!File.Exists(Path.Combine(folder,"account.json")))Notes.Add("Missing account file for "+Path.GetFileName(server));
+     foreach(string f in files){
+      try{
+       var s=parser.Deserialize<Snapshot>(File.ReadAllText(f));
+       if(s.SchemaVersion!=4)throw new IOException("Expected Trove schema 4.");
+       var world=s.Server+" / "+id;
+       if(f.EndsWith("-inventory.json")){
+        inv.Add(s.Name);
+        foreach(var x in s.Inventory){x.Prepare(world,s.Name,x.Container);Rows.Add(x);}
+       }else if(f.EndsWith("-bank.json")){
+        banks.Add(s.Name);
+        AddBank(s.PersonalBank,s.Name,"Personal bank",world);
+        AddBank(s.ReincarnationBank,s.Name,"Reincarnation bank",world);
+       }else{
+        AddBank(s.SharedBank,null,"Shared bank",world);
+        AddBank(s.CraftingBank,null,"Crafting storage",world);
+       }
+      }catch(Exception ex){Notes.Add(Path.GetFileName(f)+" could not be fully read. "+ex.Message);}
+     }
+     foreach(var n in inv.Except(banks))Notes.Add(n+" has no bank file.");
+     foreach(var n in banks.Except(inv))Notes.Add(n+" has no inventory file.");
+    }
+   }
+   if(Rows.Count==0)Notes.Add("No saved items found in "+Root);
+ }
+}

@@ -1,0 +1,123 @@
+# Vault release history
+
+## 0.1.0-beta.20
+
+- Build your own local catalog with the separate Vault Catalog Converter. Select a DDOBuilderV2 folder and click Convert catalog, then refresh Inventory.
+- The converter copies referenced images into a private cache. Inventory, details and Quest Search use them with generic fallbacks.
+- Vault no longer bundles quest data. Inventory remains available without a catalog.
+- Quest Search distinguishes other sources and unassigned packs. Only exact item name and ML matches populate inventory quest and pack filters.
+
+## 0.1.0-beta.19
+
+- Quick filters use one ML range bar with two handles and editable endpoints. Enter or leaving a box applies the value. Escape restores it.
+- Removed local diagnostics and personal test identifiers from the release build.
+
+## 0.1.0-beta.18
+
+- Quick and Advanced keep separate selections. Only the selected mode filters your inventory, even when collapsed.
+- Quick matches any checked slot or category and allows an inclusive minimum level range. Narrowing the range excludes records with no recorded ML.
+- Both modes respect name search, server, character, storage, Hidden and Always Show. Loading a saved query activates Advanced.
+
+## 0.1.0-beta.17
+
+- Quest Search, Hidden items, Always Show, Compare copies and Settings open in tabs beside Inventory.
+- Sort by effect, Save query and Save inventory view open as compact overlays.
+- Pop out any of these views and dock it back with its controls intact. Closing a floating window closes that view.
+
+## 0.1.0-beta.16
+
+- Hold Shift and turn the mouse wheel to scroll horizontally in wide tables and filter groups.
+- Strongbox replaces the cube in the Vault header and adapts to light and dark modes.
+- The Windows application icon now uses Strongbox with simplified artwork at 16, 20 and 24 pixels.
+
+## 0.1.0-beta.15
+
+- Graphite defaults to Dark. Choose Light, Dark or Follow Windows in Settings → Appearance.
+- Preview accent swatches, pick a custom color or enter a six-digit hex value. Save settings to keep the choice. The neutral Graphite swatch resets the accent.
+- Inventory names and details now show a vector icon for the primary slot. Either finger uses the same ring. A cube represents a missing or unknown slot.
+- Quest Search uses the cached slot where available and the offline item type where identifiable.
+
+## 0.1.0-beta.14
+
+- The header gear and Ctrl + comma open Settings inside Vault. Back to inventory returns to the same search and selection.
+- Inventory hide checkboxes and Show everything are saved automatically. Category changes saved from Settings also take effect right away.
+- Startup controls set the panel layout, inventory view, builder state and socketed augment preference for the next launch.
+
+## 0.1.0-beta.13
+
+- Open the Settings preview from the gear in the header or use the Ctrl + comma shortcut.
+- Choose a specific startup layout and inventory view or reopen the last used ones. Set the initial filter builder and socketed augment options.
+- Choose the categories hidden on startup or copy the current inventory selections. Inventory changes stay temporary until you copy and save them.
+- Saved settings apply on the next launch. Restore defaults resets the form without removing saved queries, views or Always Show exceptions.
+
+## 0.1.0-beta.12
+
+- **Quest Search** opens the quest drops window from the top header next to the inventory name search.
+- Narrow windows keep the search controls visible and scope labels paired with their dropdowns. The header status hides at minimum width.
+
+## 0.1.0-beta.11
+
+- **Show everything** unchecks all 15 categories in the hidden dropdown. The dropdown stays open so you can reselect categories. The current search, scope and rules still apply.
+- Vault starts with the filter builder collapsed in the saved layout. Inventory only continues to hide the builder.
+
+## 0.1.0-beta.10
+
+- **Augments** hides loose Trove Augment records by default, including filigrees, Sentient Jewels and Sentient XP. The separate **Include socketed augments** option still controls socketed bonuses in effect searches and sorting.
+
+## 0.1.0-beta.9
+
+- **Claim tickets** hides claim tickets, Saltmarsh VIP Reward Tickets and Keep on the Borderlands Bonus Items Packs by default.
+- **Reward boxes** controls reward boxes separately from Consumables, including both versions of Raider’s Reward Box. Both new categories support Always Show.
+
+## 0.1.0-beta.8
+
+- **Bags** hides ingredient, augment, gem and collectable bags by default. Items inside keep their own filters. Quivers, mount bags, hireling folders, cookie jars and tapestry pouches stay outside this category.
+
+## 0.1.0-beta.7
+
+- Added independent, default-on checkboxes for **Tomes**, **Hearts of Wood** and **Teleport items**.
+- Tomes covers progression tomes, upgrades and fragments. Collectible books retain their category. Tome: Binding and Tome: Legend III remain visible.
+- Teleport items covers Expanded Teleport items, the Eveningstar key, Stormreach D12, teleport scrolls and guild airship beacons. Uncheck this category to see them even with Consumables hidden.
+
+## 0.1.0-beta.6
+
+- **Cosmetics** hides cosmetic equipment and cosmetic pet tokens by default in inventory and quick search. Uncheck it in the hidden-count menu to show them, or use **Always Show** for individual exceptions.
+- Quest drops and copy comparisons still include cosmetics.
+
+## 0.1.0-beta.5
+
+- The hidden count opens a dropdown with seven category checkboxes and **View hidden items**. Changes apply immediately. The menu remains available when the hidden count reaches zero.
+- Armor now shows **Chest** as its equipment slot. Armor remains the item type. Existing saved slot rules migrate automatically, and Cosmetic Armor is unchanged.
+- Repeated metadata tags appear only once in item details.
+
+## 0.1.0-beta.4
+
+- Thin dividers separate heading and status information.
+- Soft tags group list values in the inventory, quest drops, copy comparisons, hidden items and item details.
+- Hover over table tags to read the full list. Detail tags wrap to fit the pane.
+
+## 0.1.0-beta.3
+
+- **Any** shows each item's highest matching value and all bonus types tied for that value. Hover to see the full text in narrow columns.
+- Removed dot separators. Lists temporarily use slashes pending style selection.
+- Existing saved queries with the previous server / account separator are converted when loaded.
+
+## 0.1.0-beta.2
+
+- The active inventory sort has a teal column header with ▲ for ascending or ▼ for descending. Effect sorts mark the column showing the selected effect's values.
+- The effect sort now defaults to **Any** bonus type. Each item uses its highest matching value across bonus types. You can still choose a specific type.
+- Saved views remember **Any** and continue to support previously saved bonus types.
+
+## 0.1.0-beta.1
+
+First versioned prerelease of Vault. Windows shows product version 0.1.0-beta.1 and numeric file version 0.1.0.1.
+
+- Drag inventory column headers to rearrange them. Drag a header edge to resize it.
+- Use **Views → Columns** to choose which columns appear. At least one regular column stays visible.
+- Use **Views → Save view…** to name your setup. Save under the same name to update it or use a new name for a separate view.
+- Views remember column order, widths, visibility and sorting. Effect sorts retain the selected effect, bonus type and direction. The rank column appears while an effect sort is active.
+- Select a saved view from **Views** to restore it. Vault reopens the last selected view on startup. Save any changes you want to keep.
+- **Default view** restores the original columns and sort. Deleting the active view also restores the default.
+- Views are local to your Windows profile in `%LOCALAPPDATA%\VaultTrove\views.json`. Saved queries, inventory filters and panel layout remain separate.
+
+Future prereleases in this series increment the beta number and the final Windows file version component together.
