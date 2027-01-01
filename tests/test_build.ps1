@@ -3,17 +3,17 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $name = 'Strongbox build ' + [guid]::NewGuid().ToString('N')
-$stage = (New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) $name)).FullName
 $pin = (Get-Content -Raw -LiteralPath "$root/global.json" | ConvertFrom-Json).sdk.version
 $installed = & dotnet --list-sdks
 $line = $installed | Where-Object { $_.StartsWith("$pin [") } | Select-Object -First 1
 if (!$line) { throw "Run with SDK $pin on PATH. See README.md." }
+$stage = (New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) $name)).FullName
 
 function Assert-BuildFailure([string]$Expected, [hashtable]$Options = @{}) {
     $failure = $null
     try { & "$stage/build.ps1" @Options | Out-Null }
     catch { $failure = $_.Exception.Message }
-    if (!$failure -or $failure -notlike "*$Expected*") { throw "Expected '$Expected', got '$failure'" }
+    if (!$failure -or !$failure.Contains($Expected)) { throw "Expected '$Expected', got '$failure'" }
     Write-Output "PASS $Expected"
 }
 
@@ -30,7 +30,15 @@ try {
         switch ($args[0]) {
             '--list-sdks' { return $listing }
             '--version' { return $resolved }
-            default { throw "Compiler selected $($args[0])" }
+            default {
+                if (!$tamper) { throw "Compiler selected $($args[0])" }
+                & dotnet.exe @args
+                if ($LASTEXITCODE) { throw 'Fixture compilation failed' }
+                # Append a byte only to the independently staged output.
+                if ((Split-Path $PWD.Path -Leaf) -like 'rebuild-*' -and $args -contains "/out:dist\$tamper") {
+                    Add-Content -LiteralPath "dist\$tamper" -Encoding ascii -NoNewline -Value 'x'
+                }
+            }
         }
     }
     Assert-BuildFailure "Compiler selected $($line.Split('[')[1].TrimEnd(']'))\$pin\Roslyn\bincore\csc.dll"
@@ -46,6 +54,30 @@ try {
     Assert-BuildFailure 'Invalid global.json'
     Remove-Item -LiteralPath "$stage/global.json"
     Assert-BuildFailure 'Missing global.json'
+    Copy-Item -LiteralPath "$root/global.json" -Destination $stage
+    Set-Content src/Unexpected.cs '// not in either build'
+    Assert-BuildFailure 'Unlisted production source: src/Unexpected.cs'
+    Remove-Item -LiteralPath "$stage/src/Unexpected.cs"
+    foreach ($file in 'src/Viewer/View.xaml','assets/Strongbox.ico','src/Converter/Converter.cs') {
+        Move-Item -LiteralPath $file -Destination backup
+        Assert-BuildFailure "Missing input $file"
+        Move-Item -LiteralPath backup -Destination $file
+    }
+    Assert-BuildFailure 'Missing input tests/FeatureTests.cs' @{ Test = $true }
+    New-Item -ItemType Directory tests | Out-Null
+    Copy-Item -LiteralPath "$root/tests/FeatureTests.cs" -Destination tests
+    Assert-BuildFailure 'Missing input tests/InventoryTests.cs' @{ Test = $true }
+    Assert-BuildFailure 'Missing input tests/Benchmarks.cs' @{ Benchmark = $true }
+    $windows = $env:WINDIR
+    try {
+        $env:WINDIR = $stage
+        Assert-BuildFailure 'Missing .NET Framework assembly'
+    } finally { $env:WINDIR = $windows }
+    foreach ($tamper in 'DDO-Strongbox.exe','DDO-Strongbox-Catalog-Converter.exe') {
+        Set-Content dist/build-info.json 'stale'
+        Assert-BuildFailure "Clean build differs for dist\$tamper" @{ VerifyReproducible = $true }
+        if (Test-Path dist/build-info.json) { throw 'Stale build evidence survived failure' }
+    }
 } finally {
     Pop-Location
     if ((Split-Path $stage -Leaf) -eq $name) { Remove-Item -LiteralPath $stage -Recurse -Force }
