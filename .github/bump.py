@@ -128,6 +128,59 @@ def open_pr(repo, branch):
         print(f"::warning::Actions cannot open PRs. Open the release PR manually at {url}")
         return
     print("Created release PR:", result["html_url"])
+    return result
+
+
+def candidate(pr, branch, generated, app):
+    # Only the freshly generated commit is eligible. Never adopt an open PR.
+    if (not app or not pr or not re.fullmatch(r"release/v\d+\.\d+\.\d+-beta\.\d+", branch)
+            or pr["user"]["login"] != app + "[bot]" or pr["head"]["ref"] != branch
+            or pr["head"]["sha"] != generated):
+        return None
+    return pr["number"]
+
+
+def merge_proposal(repo, base, number, branch, sha, app):
+    """Run only from the trusted main workflow. Never check out a proposed head."""
+    path = f"repos/{repo}"
+    pull = f"{path}/pulls/{number}"
+    runs = f"{path}/actions/workflows/build.yml/runs?event=pull_request&head_sha={sha}"
+    for attempt in range(60):
+        if attempt:
+            time.sleep(10)
+        results = api(runs)["workflow_runs"]
+        if not results:
+            continue
+        run = results[0]
+        if (run["event"] != "pull_request" or run["head_sha"] != sha or run["head_branch"] != branch
+                or (run.get("head_repository") or {}).get("full_name") != repo):
+            break
+        if run["conclusion"] is None:
+            continue
+        if run["conclusion"] != "success":
+            break
+        jobs = api(f"{path}/actions/runs/{run['id']}/jobs")["jobs"]
+        required = ("build", "release-tests")
+        if any([j["conclusion"] for j in jobs if j["name"] == name] != ["success"] for name in required):
+            break
+
+        pr = api(pull)
+        if (str(candidate(pr, branch, sha, app)) != number or pr["state"] != "open" or pr["draft"]
+                or pr["base"]["ref"] != "main" or pr["base"]["sha"] != base
+                or any((pr[side]["repo"] or {}).get("full_name") != repo for side in ("head", "base"))
+                or pr["commits"] != 1 or pr["changed_files"] != 2):
+            break
+        if pr["mergeable_state"] == "unknown":
+            continue
+        if pr["mergeable_state"] != "clean":
+            break
+        # GitHub enforces the ruleset and rejects a concurrent head change.
+        result = api(pull + "/merge", "--method", "PUT", "-f", "sha="+sha, "-f", "merge_method=squash")
+        if not result["merged"]:
+            raise RuntimeError("Release PR was not merged")
+        print("Merged verified release PR #" + number)
+        return
+    print("::warning::Release PR left for manual review. Check its head, base and required jobs.")
 
 
 def check_pr(repo, sha, head):
@@ -151,7 +204,13 @@ def plan(repo, sha):
         return tag, pr["number"]
     proposal = prepare(sha, pr["number"])
     if proposal:
-        open_pr(repo, proposal)
+        created = open_pr(repo, proposal)
+        # prepare detaches HEAD only when it generated a new release commit.
+        generated = git("rev-parse", "HEAD")
+        number = candidate(created, proposal, generated, os.environ.get("RELEASE_APP_SLUG"))
+        if number and generated != sha:
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                print(f"proposal={number}\nbranch={proposal}\nhead={generated}", file=output)
     return None
 
 
@@ -176,7 +235,10 @@ if __name__ == "__main__":
         sys.exit("Release automation requires a main push")
     bot()
     sha = os.environ["GITHUB_SHA"]
-    if sys.argv[1:] == ["tag"]:
+    if sys.argv[1:] == ["merge"]:
+        merge_proposal(os.environ["GITHUB_REPOSITORY"], sha, os.environ["PROPOSAL"],
+                       os.environ["BRANCH"], os.environ["HEAD_SHA"], os.environ["RELEASE_APP_SLUG"])
+    elif sys.argv[1:] == ["tag"]:
         tag_merge(sha, os.environ["TAG"])
     elif sys.argv[1:] == ["plan"]:
         result = plan(os.environ["GITHUB_REPOSITORY"], sha)
@@ -184,4 +246,4 @@ if __name__ == "__main__":
             with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
                 print(f"tag={result[0]}\npr={result[1]}", file=output)
     else:
-        sys.exit("Expected plan or tag")
+        sys.exit("Expected plan, merge or tag")
