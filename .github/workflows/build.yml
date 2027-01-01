@@ -5,9 +5,6 @@ on:
     branches: ['**']
     tags: ['v*']
   pull_request:
-  pull_request_target:
-    types: [closed]
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -15,28 +12,49 @@ permissions:
 
 jobs:
   version:
-    if: github.event_name == 'pull_request_target' && github.event.pull_request.merged == true
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     outputs:
       tag: ${{ steps.bump.outputs.tag }}
+      pr: ${{ steps.merge.outputs.pr }}
     steps:
-      # Run only trusted main code with write access. Never check out a PR head.
+      - id: merge
+        name: Identify the merged PR for this main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for delay in 0 3 6; do
+            sleep "$delay"
+            pulls=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls")
+            pr=$(jq -r --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
+              .[] | select(.merged_at != null and .base.ref == "main" and
+              .base.repo.full_name == $repo and .merge_commit_sha == $sha) | .number
+            ' <<< "$pulls")
+            if [[ "$pr" =~ ^[1-9][0-9]*$ ]]; then
+              echo "pr=$pr" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "No merged PR matches this commit. Building without a release."
       - uses: actions/checkout@v6
+        if: steps.merge.outputs.pr != ''
         with:
-          ref: main
           fetch-depth: 0
       - id: bump
+        if: steps.merge.outputs.pr != ''
         name: Commit project version and reserve the release tag
         env:
-          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          MERGE_SHA: ${{ github.sha }}
+          PR_NUMBER: ${{ steps.merge.outputs.pr }}
         run: python3 .github/bump.py
 
   build:
     needs: version
-    if: ${{ !cancelled() && (github.event_name != 'pull_request_target' || needs.version.result == 'success') }}
+    if: ${{ !cancelled() && (needs.version.result == 'skipped' || needs.version.result == 'success') }}
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v6
@@ -80,7 +98,7 @@ jobs:
     needs: [version, build]
     if: >-
       ${{ !cancelled() && needs.build.result == 'success' &&
-      (needs.version.result == 'success' ||
+      (needs.version.outputs.tag != '' ||
       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))) }}
     runs-on: ubuntu-latest
     permissions:
@@ -93,7 +111,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag || github.ref_name }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_NUMBER: ${{ needs.version.outputs.pr }}
         shell: bash
         run: |
           set -euo pipefail
@@ -104,7 +122,7 @@ jobs:
           fi
           options=(--draft)
           notes="The corresponding MPL 2.0 source is attached as DDO-Strongbox-source.zip. See NOTICE.md for licensing and BRANDING.md for the DDO Strongbox identity."
-          if [[ "$GITHUB_EVENT_NAME" == "pull_request_target" ]]; then
+          if [[ -n "$PR_NUMBER" ]]; then
             options=()
             notes="Built from merged PR #$PR_NUMBER. $notes"
           fi
