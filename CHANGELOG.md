@@ -1,5 +1,9 @@
 # DDO Strongbox release history
 
+## 0.1.0-beta.37
+
+- Merged pull request #20.
+
 - Check committed files and introduced history for secrets and analyze both C# targets during CI.
 
 ## 0.1.0-beta.36
