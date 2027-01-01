@@ -1,5 +1,9 @@
 # DDO Strongbox release history
 
+## 0.1.0-beta.26
+
+- Hover over effects, matched filters and sorted ranks to see their sources. Catalog effects now appear alongside cached effects without inline source labels.
+
 ## 0.1.0-beta.25
 
 - Added “Better Viewer for Trove” beneath the DDO Strongbox name in the inventory header.

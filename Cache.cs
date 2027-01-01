@@ -39,6 +39,7 @@ public class Socket {
 }
 public class Item {
  public int? SortRank {get;set;}
+ internal string RankTip;
  public string RankDisplay {get;set;}
  public string Description {get;set;}
  public int? RechargesPerDay {get;set;}
@@ -83,7 +84,7 @@ public class Item {
  public string Mythic => string.Join(", ",Boosts.Select(n=>"+"+n));
  public string Reaper => string.Join(" / ",Names.Where(n=>Regex.IsMatch(n,@"^Reaper(?: \w+)? Enchantment(?:: .+)?$")));
  public string Place => string.Join("  /  ",new[]{Location,TabName,BagName}.Where(s=>!string.IsNullOrEmpty(s)));
- public string Summary => string.Join("   /   ", (Built??Array.Empty<Bonus>()).Where(b=>b.V2).Select(b=>"[V2] "+b.Display).Concat(Names));
+ public string Summary => string.Join("   /   ", (Built??Array.Empty<Bonus>()).Where(b=>b.V2).Select(b=>b.Display).Concat(Names));
  public void Prepare(string world,string owner,string location){
    World=world; Owner=owner; Location=location;
    EquipsTo=(EquipsTo??new string[0]).Select(slot=>Fields.Equal(slot,"Armor")?"Chest":slot).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();

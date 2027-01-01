@@ -49,7 +49,8 @@ partial class View {
    var match=matches.FirstOrDefault();
    x.SortRank=match?.Value;
    x.RankDisplay=match==null?"—":!match.Value.HasValue?"Present":("+"+match.Value+(match.Source.Contains("%")?"%":""));
-   if(match!=null&&matches.Any(b=>b.V2&&b.Value==match.Value))x.RankDisplay="[V2] "+x.RankDisplay;
+   x.RankTip=match==null?null:string.Join("\n\n",matches.Where(b=>b.Value==match.Value)
+    .Select(b=>b.Display+"\n"+Origin(x,b)).Distinct());
    if(match!=null&&sortBonus=="Any"){
     var types=matches.Where(b=>b.Value==match.Value).Select(b=>b.Type).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(t=>t);
     x.RankDisplay+=" "+string.Join(" / ",types);

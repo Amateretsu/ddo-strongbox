@@ -24,7 +24,7 @@ The catalog stores item names, levels, types, drop locations, quest or source la
 
 Settings → Manage effects opens the local editor. Filter by Unmapped to review unknown bonus types. Choose a default type or merge a label into another effect, then save. Reset removes the selected override. DDO Strongbox saves these edits in effect-overrides.json beside the catalog. Refresh discovers new Trove effects even without a converted catalog.
 
-The effect picker includes unowned effects. Explicit Trove types take priority over local defaults and built-in mappings. DDO Strongbox uses matching V2 data to fill unambiguous gaps. Other types remain Unknown. Only exact item name and minimum level matches can add V2-only effects. Check entries marked V2 against the actual item because variants can differ.
+The effect picker includes unowned effects. Explicit Trove types take priority over local defaults and built-in mappings. DDO Strongbox uses matching V2 data to fill unambiguous gaps. Other types remain Unknown. Only exact item name and minimum level matches can add V2-only effects. Hover over an effect or sorted rank to check its source. Compare DDOBuilderV2 results with the actual item because variants can differ.
 
 ## Quest matching
 

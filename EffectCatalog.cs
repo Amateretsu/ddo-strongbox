@@ -120,7 +120,7 @@ internal sealed class EffectCatalog {
    if(!string.IsNullOrEmpty(local))type=local;
    else if(type=="Unknown"&&Bonus.Defaults.TryGetValue(name,out var verified))type=verified;
   }
-  return new Bonus{Label=name,Type=type,Source=raw.Source,Value=raw.Value,V2=raw.V2,Explicit=raw.Explicit};
+  return new Bonus{Label=name,Type=type,LocalDefault=!raw.Explicit&&!string.IsNullOrEmpty(LocalType(raw.Label)),Source=raw.Source,Value=raw.Value,V2=raw.V2,Explicit=raw.Explicit};
  }
  internal void Build(List<Item> items,QuestCatalog data){
   aliases=Resolve(Edits);
@@ -166,7 +166,7 @@ internal sealed class EffectCatalog {
     foreach(var family in candidates.GroupBy(b=>b.Label,CI)){
      var trove=built.Where(b=>CI.Equals(b.Label,family.Key)).ToArray();
      if(trove.Length>0){
-      foreach(var b in trove.Where(b=>b.Type=="Unknown"&&LocalType(b.Label)==null)){
+      foreach(var b in trove.Where(b=>b.Type=="Unknown"&&!b.LocalDefault)){
        var kinds=family.Where(c=>!b.Value.HasValue||!c.Value.HasValue||b.Value==c.Value)
         .Select(c=>c.Type).Distinct(CI).ToArray();
        if(kinds.Length==1&&kinds[0]!="Unknown"){b.Type=kinds[0];b.V2Type=true;}

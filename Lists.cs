@@ -36,19 +36,45 @@ partial class View {
   foreach(var text in values.Where(t=>!string.IsNullOrWhiteSpace(t)))row.Children.Add(Tag(text,true));
   if(row.Children.Count>0)host.Children.Add(row);
  }
+ static string Origin(Item item,Bonus bonus){
+  if(bonus==null)return "Trove cache";
+  string origin=bonus.V2?"DDOBuilderV2 catalog\nMatched by item name and minimum level. Your copy may differ.":
+   item.Slotted.Contains(bonus)?"Trove cache / Socketed augment":"Trove cache";
+  if(bonus.V2Type)origin+="\nBonus type from DDOBuilderV2";
+  else if(bonus.LocalDefault)origin+="\nBonus type from your local override";
+  else if(!bonus.V2&&!bonus.Explicit&&bonus.Type!="Unknown")origin+="\nBonus type from DDO Strongbox mapping";
+  return origin;
+ }
+ static string TroveTip(Item item,string name)=>string.Join("\n",item.Built.Where(b=>!b.V2&&b.Source==name)
+  .Select(b=>Origin(item,b)).Distinct().DefaultIfEmpty("Trove cache"));
+ static StackPanel EffectTags(Item item){
+  var strip=new StackPanel{Orientation=Orientation.Horizontal,ToolTip=item.Summary.Replace("   /   ","\n")};
+  void Add(string label,string source){
+   var chip=Tag(label,false);
+   chip.ToolTip=label+"\n"+source;
+   strip.Children.Add(chip);
+  }
+  foreach(var b in item.Built.Where(b=>b.V2))Add(b.Display,Origin(item,b));
+  foreach(var name in item.Names)Add(name,TroveTip(item,name));
+  return strip;
+ }
  class ListColumn:DataGridTextColumn,IValueConverter {
   protected override FrameworkElement GenerateElement(DataGridCell cell,object item){
    var host=new ContentControl{VerticalAlignment=VerticalAlignment.Center,ClipToBounds=true,Focusable=false};
-   host.SetBinding(ContentControl.ContentProperty,new Binding(((Binding)Binding).Path.Path){Converter=this});
+   var key=((Binding)Binding).Path.Path;
+   host.SetBinding(ContentControl.ContentProperty,new Binding(key=="Summary"||key=="RankDisplay"?".":key){Converter=this});
    return host;
   }
   public object Convert(object value,Type type,object parameter,CultureInfo culture){
-   var text=value as string;
+   var row=value as Item;
+   if(row!=null&&((Binding)Binding).Path.Path=="Summary")return EffectTags(row);
+   var text=row==null?value as string:row.RankDisplay;
    if(string.IsNullOrWhiteSpace(text)||text=="—")return new TextBlock{Text=text};
    var key=((Binding)Binding).Path.Path;
    var separator=key=="Slot"||key=="Mythic"?", ":key=="Summary"?"   /   ":key=="Set"||key.EndsWith("Place")?"  /  ":" / ";
    var parts=text.Split(new[]{separator},StringSplitOptions.RemoveEmptyEntries);
    var strip=new StackPanel{Orientation=Orientation.Horizontal,ToolTip=string.Join("\n",parts)};
+   if(row!=null)strip.ToolTip=row.RankTip;
    foreach(var part in parts)strip.Children.Add(Tag(part,false));
    return strip;
   }

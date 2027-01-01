@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 
 public class Bonus {
  public string Label,Type,Source;
- public bool V2,V2Type,Explicit;
+ public bool V2,V2Type,Explicit,LocalDefault;
  public string Display=>Label+(Type=="Unknown"?"":" ("+Type+")")+(Value.HasValue?" +"+Value:"");
  internal static Dictionary<string,string> Defaults=>map;
  public int? Value;

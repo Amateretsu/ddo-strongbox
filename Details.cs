@@ -63,9 +63,18 @@ partial class View {
   Tags(host,false,x.Packs.OrderBy(n=>n).ToArray());
   var rules=quickMode?new List<Rule>():query.Root.PositiveEffects().ToList();
   var bonuses=query.Gems?x.Built.Concat(x.Slotted):x.Built.AsEnumerable();
-  var matches=bonuses.Where(b=>rules.Any(rule=>rule.Match(b))).Select(b=>b.Label+" ("+b.Type+")"+
-   (b.Value.HasValue?" +"+b.Value+(b.Source.Contains("%")?"%":""):"")+(b.V2?" via V2":b.V2Type?" via "+b.Source+" (type from V2)":" via "+b.Source)).Distinct();
-  if(matches.Any()){Text("Matched",ink,true,5);Tags(host,false,matches.ToArray());}
+  var matches=bonuses.Where(b=>rules.Any(rule=>rule.Match(b))).GroupBy(b=>b.Label+" ("+b.Type+")"+
+   (b.Value.HasValue?" +"+b.Value+(b.Source.Contains("%")?"%":""):"") );
+  if(matches.Any()){
+   Text("Matched",ink,true,5);
+   var row=new WrapPanel{Margin=new Thickness(0,3,0,1)};
+   foreach(var group in matches){
+    var tag=Tag(group.Key,true);
+    tag.ToolTip=string.Join("\n\n",group.Select(b=>(b.V2?b.Display:b.Source)+"\n"+Origin(x,b)).Distinct());
+    row.Children.Add(tag);
+   }
+   host.Children.Add(row);
+  }
   host.Children.Add(new Border{Height=1,Background=Theme.Brush("Line"),Margin=new Thickness(0,8,0,5)});
   var glow=new RadialGradientBrush{RadiusX=.72,RadiusY=1.15,Center=new Point(.5,.2),GradientOrigin=new Point(.5,.2)};
   glow.GradientStops.Add(new GradientStop(Theme.Brush("Glow").Color,0));glow.GradientStops.Add(new GradientStop(Theme.Brush("Card").Color,1));
@@ -76,22 +85,18 @@ partial class View {
   var condition=x.BindingDetails?.BindsOnAcquire==true?"on acquisition":x.BindingDetails?.BindsOnEquip==true?"on equip":null;
   if(!string.IsNullOrEmpty(binding))Text(binding+(condition==null?"":" ("+condition+")"),muted,false,7).TextAlignment=TextAlignment.Center;
   else if(condition!=null)Text("Binds "+condition);
-  if(x.Names.Length>0||x.Clicky!=null){
+  if(x.Names.Length>0||x.Clicky!=null||x.Built.Any(b=>b.V2)){
    Heading("Effects");
    foreach(var e in x.Effects??new List<Effect>()){
     if(!string.IsNullOrWhiteSpace(e.Name)){
-     Text(e.Name,ink,true,8);
+     var tip=TroveTip(x,e.Name);
+     Text(e.Name,ink,true,8).ToolTip=tip;
      var description=Clean(e.Description);
-     if(description.Length>0&&description!=e.Name)Text(description,muted);
+     if(description.Length>0&&description!=e.Name)Text(description,muted).ToolTip=tip;
     }
    }
+   foreach(var b in x.Built.Where(b=>b.V2))Text(b.Display,ink,true,8).ToolTip=Origin(x,b);
    if(x.Clicky!=null)Line(Join(x.Clicky.SpellName,x.Clicky.CasterLevel.HasValue?"Caster level "+x.Clicky.CasterLevel:null),x.Clicky.SpellDescription);
-  }
-  var supplemental=x.Built.Where(b=>b.V2).ToList();
-  if(supplemental.Count>0){
-   Heading("V2-only effects");
-   Text("Matched by item name and ML. Your copy may differ.",muted);
-   foreach(var b in supplemental)Text("[V2] "+b.Display,ink,true,5);
   }
   if(x.Sets.Length>0){
    Heading("Set bonuses");
@@ -121,6 +126,7 @@ partial class View {
    foreach(var a in x.AugmentSlots){
     var label=a.Name??"Augment slot";
     var t=Text("",ink,false,4);
+    if(a.Effect!=null)t.ToolTip="Trove cache / Socketed augment";
     var key=label.Split(' ')[0];
     var hue=new Dictionary<string,string>{{"Blue","#509FF6"},{"Green","#2AB887"},{"Red","#DF5A65"},{"Yellow","#D9AC30"},{"Orange","#F18E46"},{"Purple","#AD79E5"}};
     t.Inlines.Add(new Run("◇  "){Foreground=hue.ContainsKey(key)?Color(hue[key]):teal,FontWeight=FontWeights.Bold});
