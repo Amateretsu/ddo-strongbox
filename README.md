@@ -39,6 +39,10 @@ The effect picker includes unowned effects. Explicit Trove types take priority o
 
 ## Quest matching
 
+The built-in snapshot includes reviewed source corrections. Locally converted catalogs and automatic imports still reflect their own input. An optional `AdditionalQuests` array on an item lists complete quest names for multi-quest descriptions that cannot be split safely. Each extra quest uses its own pack. The viewer ignores unknown labels and deduplicates entries already found in the source text. Chain rewards, crafting templates and challenge turn-ins do not establish a drop in a specific quest.
+
+The review of Builder 2.0.0.88 checked the [Raiding the Raiders](https://ddonexus.com/Quest/Raiding_the_Raiders), [A Blood Pact](https://ddonexus.com/Quest/A_Blood_Pact), [Stealing from Sorcere](https://ddonexus.com/Quest/Stealing_from_Sorcere) and [The Proper Authorities](https://ddonexus.com/Quest/1879295664) records against [wiki-derived item metadata](https://github.com/eddiefiggie/ddo-loadout-optimizer/blob/fecbc86f6cbcf6aa7b16bb847c1b3a75f2835530/data/seed/compendium/wiki_item_meta.json). The [Update 13](https://www.ddo.com/update-notes/ddo-update-13-release-notes) and [Update 17](https://www.ddo.com/update-notes/ddo-update-17-release-notes) notes describe Ioun Stone rewards and adventure packs. A location without an indexed item may still have loot.
+
 The viewer tries the selected source first, then any remaining sources in the order built-in, converted, automatic. Automatic import reads a DDOBuilderV2 folder beside the viewer or an installation with DDOBuilder.exe in the viewer directory. It reads data in memory at startup and on Refresh without copying images or changing saved files.
 
 Quest Search and Collector index additional semicolon-separated locations when a complete quest name matches the location list. For example, Amara's Belt appears under both A New Invasion and Tower of Despair. Item search lists the item once, and Collector counts it once per pack and minimum level. Older converted catalogs use known primary quest names for matching. Convert again to include the full list of quest and epic names.
