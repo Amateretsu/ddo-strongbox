@@ -297,8 +297,9 @@ class ReportTests(unittest.TestCase):
     def test_reject_untrusted_reports_before_reading_assets(self):
         import json
         from verify_package import verify
-        sha = git("rev-parse", "HEAD")
-        with tempfile.TemporaryDirectory() as folder:
+        sha = "a"*40
+        with tempfile.TemporaryDirectory() as folder, patch(
+                "verify_package.subprocess.check_output", return_value=sha):
             path = Path(folder)
             info = dict(environment=dict(revision=sha, dirty=False),
                         verified=dict(tests=True, reproducible=True))
