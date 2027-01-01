@@ -62,12 +62,13 @@ The build writes dist\DDO-Strongbox.exe and dist\DDO-Strongbox-Catalog-Converter
 
 ## Release process
 
-1. Update the file version and prerelease string in [Version.cs](src/Shared/Version.cs) and add a heading in CHANGELOG.md. For example, 0.1.0.20 corresponds to 0.1.0-beta.20.
-2. Verify the version locally with .\build.ps1 -Tag v0.1.0-beta.20 using the actual version. Commit the changes and push the reviewed branch.
-3. Tag the release commit with the same v-prefixed version and push that tag. Use a fresh tag for each release.
-4. Open GitHub Releases. Review the draft notes, download the executable, compare its SHA-256 hash with the attached checksum and run it on Windows before publishing.
+Merge a pull request into main to publish a GitHub prerelease. Leave the beta number unchanged in the PR. The workflow increments the highest beta in the current series, updates both versions in [Version.cs](src/Shared/Version.cs), adds the PR number to the changelog and pushes the version commit and tag together. Pull main after a release to pick up the new version.
 
-GitHub Actions builds branch pushes, pull requests, manual runs and v-prefixed tags. Only a matching pushed version tag creates a draft prerelease. The build job has read access. The draft job receives release write access and uses the built artifacts without running them.
+The Windows job builds the tagged source with read access. Publication requires a successful build and checksum verification. Each prerelease includes both executables, SHA-256 checksums, matching source, license and notices. If another PR has already merged, the tag isolates the requested merge and version changes while main retains the newer work.
+
+Branch pushes, open PRs and manual runs build only. Closing an unmerged PR skips publication. Manually pushing a matching version tag retains the draft prerelease workflow. The Actions token needs permission to update main, create tags and publish releases. Repository rules must allow those operations.
+
+Retry a failed merge run from GitHub Actions to reuse its tag. Existing releases are preserved. If a partial draft exists, inspect its assets before publishing or retrying.
 
 The Git ignore list allows only the intended project files. Add new source files to .gitignore and build.ps1 when extending the project.
 

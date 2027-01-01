@@ -57,7 +57,7 @@ if ($version -notmatch '^(\d+\.\d+\.\d+)-beta\.(\d+)$' -or $info.FileVersion -ne
 if ($Tag -and $Tag -cne "v$version") {throw "Expected v$version, got $Tag"}
 if (!(Select-String -Path CHANGELOG.md -SimpleMatch "## $version" -Quiet)) {throw 'Missing changelog entry'}
 $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
-"$hash  DDO-Strongbox.exe" | Set-Content -Encoding ascii "$exe.sha256"
+"$hash  DDO-Strongbox.exe`n" | Set-Content -NoNewline -Encoding ascii "$exe.sha256"
 $converterHash = (Get-FileHash $converter -Algorithm SHA256).Hash.ToLowerInvariant()
-"$converterHash  DDO-Strongbox-Catalog-Converter.exe" | Set-Content -Encoding ascii "$converter.sha256"
+"$converterHash  DDO-Strongbox-Catalog-Converter.exe`n" | Set-Content -NoNewline -Encoding ascii "$converter.sha256"
 Write-Output "Built DDO Strongbox $version ($hash)"

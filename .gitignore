@@ -37,6 +37,7 @@
 !/README.md
 !/.gitignore
 !/.github/
+!/.github/bump.py
 !/.github/workflows/
 !/.github/workflows/build.yml
 !/.gitattributes
