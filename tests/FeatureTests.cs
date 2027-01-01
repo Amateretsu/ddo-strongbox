@@ -20,6 +20,7 @@ partial class View {
   Load(EmptyCache(false),Path.Combine(root,"optional.json"));
   Apply(new Query(),null);
   Scenario("Rules");CheckRules();
+  Scenario("Rule boundaries");CheckRuleBoundaries();
   Scenario("Rule field editing");CheckFieldEditing(root);
   Scenario("Filtering");CheckFiltering(root);
   Scenario("Views");CheckViews();
@@ -238,6 +239,37 @@ partial class View {
   Check(serializer.Serialize(query)==expected&&grid.Items.Cast<Item>().SequenceEqual(new[]{belt})&&
    saved["Original"].Root.AccountRules().Single().AccountKey==key,"Edited query round-trips without changing the original");
   Apply(new Query(),null);
+ }
+ void CheckRuleBoundaries(){
+  var levels=new[]{Gear("Below",8),Gear("Exact",9),Gear("Above",10),Gear("Unknown",null)};
+  var ceiling=Rule.Make("Minimum level","9","at most");
+  Check(levels.Where(x=>ceiling.Accept(x,true)).Select(x=>x.Name).SequenceEqual(new[]{"Below","Exact"}),
+   "Upper bound includes equality and excludes unknown levels");
+
+  // The same account label now belongs to another copy of the same item.
+  var moved=Gear("Ring",9);
+  moved.World="Server / 2";moved.AccountKey="original";
+  var reused=Gear("Ring",9);
+  reused.AccountKey="other";
+  var scoped=new Query{World="Server / 1",AccountKey="original"};
+  Check(scoped.Accept(moved)&&!scoped.Accept(reused),"Stable account key wins over a reused display label");
+  var other=Gear("Ring",9);
+  other.Owner="Other";
+  var owner=new Query{Owner="Tester"};
+  Check(owner.Accept(reused)&&!owner.Accept(other),"Owner excludes other characters with identical gear");
+
+  var either=Rule.Group(true,Rule.Group(false),Rule.Make("Item name","Exact"));
+  Check(either.Accept(levels[1],true)&&!either.Accept(levels[0],true),
+   "Empty subgroup cannot satisfy Match any");
+
+  var lower=Rule.Make("Mythic boost","","+1 / +2");
+  Check(lower.Accept(Gear("Lower",9,"Mythic Weapon Boost +2"),true)&&
+   !lower.Accept(Gear("Higher",9,"Mythic Weapon Boost +3"),true),"Lower Mythic band excludes +3");
+
+  var outside=Rule.Make("Expansion / pack","Vale","is not");
+  var mapped=Gear("Mapped",9);
+  mapped.Packs.Add("Sharn");
+  Check(outside.Accept(mapped,true),"Negative pack filter accepts a known different pack");
  }
  void CheckRules(){
   var strength=Bonus.Read("Insightful Strength +4");
