@@ -24,7 +24,7 @@ partial class View {
   w.IsEnabled=false;
   Get<TextBlock>("Status").Text="Reading Trove…";
   try{
-   var next=await ReadInventory(QuestCatalog.DefaultFile,profileFolder);
+   var next=await ReadInventory(QuestCatalog.DefaultFile,profileFolder,prefs.CatalogSource);
    CommitInventory(next);
   }catch(Exception e){
    Get<Button>("Notes").IsEnabled=db!=null;
@@ -32,11 +32,11 @@ partial class View {
    MessageBox.Show(w,e.Message,"DDO Strongbox");
   }finally{refreshing=false;w.IsEnabled=true;}
  }
- static Task<InventoryState> ReadInventory(string catalogFile,string profile)=>Task.Run(()=>
-  new InventoryState(new Cache(),catalogFile,profile));
+ static Task<InventoryState> ReadInventory(string catalogFile,string profile,string source=BuiltIn)=>Task.Run(()=>
+  new InventoryState(new Cache(),catalogFile,profile,source:source));
 
  void Load(Cache cache,string catalogFile=null){
-  CommitInventory(new InventoryState(cache,catalogFile??QuestCatalog.DefaultFile,profileFolder));
+  CommitInventory(new InventoryState(cache,catalogFile??QuestCatalog.DefaultFile,profileFolder,source:prefs.CatalogSource));
  }
  void CommitInventory(InventoryState next){
   var cache=next.db;
@@ -64,7 +64,9 @@ partial class View {
   imageCache.Clear();
   Get<Button>("Notes").IsEnabled=true;
   ExclusionCounts(db.Rows);
-  Get<TextBlock>("Status").Text=string.Join(", ",db.Rows.Select(x=>x.World.Split('/')[0].Trim()).Distinct())+"    /    "+db.CharacterCount+" characters    /    Read "+cacheRead.ToString("HH:mm");
+  bool setup=db.NeedsSetup;
+  Get<TextBlock>("TroveSetup").Visibility=setup?Visibility.Visible:Visibility.Collapsed;
+  Get<TextBlock>("Status").Text=setup?"No Trove inventory yet.":string.Join(", ",db.Rows.Select(x=>x.World.Split('/')[0].Trim()).Distinct())+"    /    "+db.CharacterCount+" characters    /    Read "+cacheRead.ToString("HH:mm");
   Dividers(Get<TextBlock>("Status"),true);
   Get<Button>("Notes").Content=db.Notes.Count==0?"Cache info":"⚠  "+db.Notes.Count;
   SetupQuick();
@@ -74,5 +76,6 @@ partial class View {
   Apply(activeQuery,current);
   ReloadComparisons();refreshEditor?.Invoke();reloadCoverage?.Invoke();
   reloadCollector?.Invoke();
+  refreshCatalogStatus?.Invoke();
  }
 }

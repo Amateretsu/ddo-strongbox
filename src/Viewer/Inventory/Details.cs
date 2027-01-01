@@ -52,6 +52,11 @@ partial class View {
    host.Children.Add(line);
   }
   if(item==null){
+   if(db?.NeedsSetup==true){
+    Text("No Trove inventory yet.",teal,true).FontSize=18;
+    Text("You can browse items now. Ownership and collection progress depend on your saved inventory.",muted);
+    return;
+   }
    Text("No matching records",teal,true).FontSize=18;
    Text(NormalName(Quick.Text).Length>0?"Clear the name search or adjust your filters.":"Review the rules and scope. Shared storage requires All characters.",muted);
    return;
