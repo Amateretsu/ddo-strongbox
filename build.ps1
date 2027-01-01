@@ -4,6 +4,8 @@ $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $manifest = 'dist/build-info.json'
 if (Test-Path -LiteralPath $manifest) { Remove-Item -LiteralPath $manifest -Force }
+$results = 'dist/regression-results.json'
+if ($Test -and (Test-Path -LiteralPath $results)) { Remove-Item -LiteralPath $results -Force }
 $fx = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $framework = [ordered]@{}
 $refs = @('System.Windows.Forms','System.Drawing','mscorlib','System','System.Core','System.Xaml','System.Xml','System.Web.Extensions','WPF\WindowsBase','WPF\PresentationCore','WPF\PresentationFramework') | ForEach-Object {

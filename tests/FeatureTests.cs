@@ -19,13 +19,13 @@ partial class View {
   profileFolder=root;
   Load(EmptyCache(false),Path.Combine(root,"optional.json"));
   Apply(new Query(),null);
-  CheckRules();
-  CheckFiltering(root);
-  CheckViews();
-  CheckConversion(root);
-  CheckMappings(root);
-  CheckPerformancePaths(root);
-  CheckCollection(root);
+  Scenario("Rules");CheckRules();
+  Scenario("Filtering");CheckFiltering(root);
+  Scenario("Views");CheckViews();
+  Scenario("Converter");CheckConversion(root);
+  Scenario("Mappings");CheckMappings(root);
+  Scenario("Search and ranking");CheckPerformancePaths(root);
+  Scenario("Collector");CheckCollection(root);
  }
  void CheckCollection(string root){
   var file=Path.Combine(root,"collection.json");

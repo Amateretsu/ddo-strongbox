@@ -4,29 +4,51 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 
 static class InventoryTests {
+ internal static string Scenario="Setup";
+ internal static readonly Dictionary<string,int> Counts=new Dictionary<string,int>();
+ internal static string Failure;
  [STAThread] public static int Main(){
   var root=Path.Combine(Path.GetTempPath(),"StrongboxTests-"+Guid.NewGuid().ToString("N"));
-  Directory.CreateDirectory(root);
   try{
+   Directory.CreateDirectory(root);
    Cache.Root=Path.Combine(root,"Trove");
    new Application();
    View.RunInventoryTests(root);
-   return 0;
-  }catch(Exception error){Console.Error.WriteLine(error);return 1;}
-  finally{Directory.Delete(root,true);}
+  }catch(Exception error){
+   Failure=Failure??error.GetType().Name;
+   Console.Error.WriteLine("FAIL "+Scenario+": "+error);
+  }
+  try{if(Directory.Exists(root))Directory.Delete(root,true);}
+  catch(Exception error){
+   Console.Error.WriteLine("Cleanup failed: "+error);
+   if(Failure==null){Scenario="Cleanup";Failure=error.GetType().Name;}
+  }
+  int exitCode=Failure==null?0:1;
+  int passed=Counts.Values.Sum();
+  var report=new{scenario=Scenario,passed,groups=Counts,failure=Failure,exitCode};
+  File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"regression-results.json"),
+   new JavaScriptSerializer().Serialize(report));
+  if(exitCode==0)Console.WriteLine($"All {passed} regression checks passed.");
+  return exitCode;
  }
 }
 
 partial class View {
- static int passed;
+ static void Scenario(string name){InventoryTests.Scenario=name;}
  static void Check(bool ok,string message){
-  if(!ok)throw new Exception(message);
-  passed++;
+  if(!ok){
+   InventoryTests.Failure=InventoryTests.Failure??message;
+   throw new Exception(message);
+  }
+  string group=InventoryTests.Scenario;
+  InventoryTests.Counts.TryGetValue(group,out int passed);
+  InventoryTests.Counts[group]=passed+1;
   Console.WriteLine("PASS "+message);
  }
  static void CheckLocalFiles(string root){
@@ -74,6 +96,7 @@ partial class View {
   Check(failed&&File.ReadAllText(overrides)=="[","Damaged overrides stay protected");
  }
  internal static void RunInventoryTests(string root){
+  Scenario("Inventory");
   void Write(string account,string file,string body){
    var dir=Directory.CreateDirectory(Path.Combine(Cache.Root,"Test",account));
    File.WriteAllText(Path.Combine(dir.FullName,file+".json"),
@@ -128,11 +151,11 @@ partial class View {
   view.w.Width=900;view.w.Height=600;view.w.Opacity=0;view.w.ShowActivated=false;view.w.ShowInTaskbar=false;
   view.w.Show();
   try{
-   view.CheckComparisons(cache,root);
-   view.CheckReliability(root);
+   Scenario("Comparisons");view.CheckComparisons(cache,root);
+   Scenario("Refresh");view.CheckReliability(root);
+   Scenario("Feature setup");
    view.CheckFeatures(Path.Combine(root,"Feature tests"));
-   CheckLocalFiles(Path.Combine(root,"File tests"));
-   Console.WriteLine($"All {passed} regression checks passed.");
+   Scenario("Local files");CheckLocalFiles(Path.Combine(root,"File tests"));
   }
   finally{view.w.Close();}
  }
@@ -192,6 +215,7 @@ partial class View {
   Check(Refresh().IsCompleted&&w.IsEnabled,"Concurrent refresh is ignored");
   refreshing=false;
 
+  Scenario("Saved queries and identity");
   var legacy=new Query{World="Test \u00b7 2",Root=Rule.Group(false,Rule.Group(true,Rule.Make("Server / account","Test / 2")))};
   var examples=new Dictionary<string,object>{{"Old",legacy},{"Bad",null},{"Missing",new{}},
    {"Broken tree",new Query{Root=Rule.Group(false,new Rule[]{null})}},
@@ -275,6 +299,7 @@ partial class View {
   Box("World").SelectedIndex=0;
   Check(query.AccountKey==null,"All accounts clears identity");
 
+  Scenario("Layout and settings");
   Check(ReadLayout()==Right&&!protectLayout,"Missing layout uses default");
   SaveLayout(Left);SaveLayout(Right);
   Check(ReadLayout()==Right&&Directory.GetFiles(root,"layout.txt*.tmp").Length==0,"Layout replace leaves no temporary file");
