@@ -1,5 +1,11 @@
 # DDO Strongbox release history
 
+- Collector now excludes standard pack weapons such as Ferrocrystal Greataxe and Barovian's Greatsword from item lists and completion counts. Inventory and Quest Search still show them.
+
+## 0.1.0-beta.35
+
+- Merged pull request #16.
+
 - The standard viewer embeds a curated quest and loot catalog with item icons for offline use.
 - Quest Search can read a nearby DDOBuilderV2 installation when no usable local catalog exists. Conversion recognizes epic quest names.
 - Inventory and bank items marked Named default to quantity 1 when Trove omits the count. Explicit counts remain unchanged.
