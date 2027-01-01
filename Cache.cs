@@ -6,7 +6,29 @@ using System.Collections.Generic;
 using System.Web.Script.Serialization;
 using System.Text.RegularExpressions;
 
+// Decode only Trove's presentation codes. A literal comparison such as "<1k" is text.
+internal static class GameText {
+ static readonly Regex Colors=new Regex(@"<\s*(?:rgb\s*=\s*#?[a-f0-9]{6,8}|/\s*rgb)\s*>",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+ static readonly Regex Spacing=new Regex(@"[^\S\n]+");
+ static readonly Regex Breaks=new Regex(@" *\n *");
+ static readonly Regex Paragraphs=new Regex(@"\n{3,}");
+ internal static string Description(string value){
+  if(string.IsNullOrWhiteSpace(value))return "";
+  var text=Colors.Replace(value,"").Replace(@"\r\n","\n").Replace(@"\n","\n").Replace(@"\r","\n")
+   .Replace("\r\n","\n").Replace('\r','\n').Replace(@"\q","\"").Replace(@"\t"," ");
+  return Paragraphs.Replace(Breaks.Replace(Spacing.Replace(text," "),"\n"),"\n\n").Trim();
+ }
+ internal static string Label(string value){
+  if(value==null||value.IndexOfAny(new[]{'<','\\','\n','\r'})<0)return value;
+  return Description(value).Replace("\n\n"," ").Replace('\n',' ');
+ }
+}
+
 public class Effect {
+ internal void NormalizeLabel(){
+  Name=GameText.Label(Name);
+  if(SubEffects!=null)foreach(var child in SubEffects)child?.NormalizeLabel();
+ }
  public string Description {get;set;}
  public string Name {get;set;}
  public List<Effect> SubEffects {get;set;}
@@ -64,6 +86,12 @@ public class Item {
  public void Prepare(string world,string owner,string location){
    World=world; Owner=owner; Location=location;
    EquipsTo=(EquipsTo??new string[0]).Select(slot=>Fields.Equal(slot,"Armor")?"Chest":slot).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+   SetBonus1Name=GameText.Label(SetBonus1Name);SetBonus2Name=GameText.Label(SetBonus2Name);
+   if(Effects!=null)foreach(var effect in Effects)effect?.NormalizeLabel();
+   if(AugmentSlots!=null)foreach(var socket in AugmentSlots){
+    socket.Name=GameText.Label(socket.Name);socket.Effect?.NormalizeLabel();
+   }
+   if(Clicky!=null)Clicky.SpellName=GameText.Label(Clicky.SpellName);
    Sets=new[]{SetBonus1Name,SetBonus2Name}.Where(n=>!string.IsNullOrWhiteSpace(n)).ToArray();
    Names=(Effects??new List<Effect>()).Select(e=>e.Name).Where(n=>!string.IsNullOrEmpty(n)).ToArray();
    Category=InventoryCategories.Classify(this);

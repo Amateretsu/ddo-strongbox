@@ -50,6 +50,7 @@ partial class View {
   try{
    var file=serializer.Deserialize<ViewStore>(File.ReadAllText(ViewsFile));
    if(file.Saved.Any(x=>string.IsNullOrWhiteSpace(x.Name)||x.Columns==null||x.Sorts==null||x.Columns.Any(c=>c==null||c.Width<=0||c.Width>100000)))throw new InvalidDataException("Invalid view");
+   foreach(var savedView in file.Saved)savedView.Effect=GameText.Label(savedView.Effect);
    views=file;
    if(!prefs.LastView)views.Active=views.Saved.FirstOrDefault(x=>Fields.Equal(x.Name,prefs.ViewName))?.Name;
    ApplyView(views.Saved.FirstOrDefault(x=>x.Name==views.Active)??original);

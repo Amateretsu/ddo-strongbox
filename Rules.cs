@@ -63,6 +63,7 @@ public class Rule {
   if(Children!=null){foreach(var c in Children)c.Upgrade();return;}
   if(Field=="Equipment slot"&&Fields.Equal(Value,"Armor"))Value="Chest";
   if(Field=="Server / account")Value=Value?.Replace(" \u00b7 "," / ");
+  if(Effect||Field=="Augment"||Field=="Set bonus"||Field=="Socket"||Field=="Reaper bonus")Value=GameText.Label(Value);
   if(!Effect||BonusType!=null)return;
   string old=Value??"";
   var b=Bonus.Read(old,Regex.IsMatch(old,@"^(Diamond|Topaz|Ruby|Sapphire) of "));

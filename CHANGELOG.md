@@ -1,5 +1,12 @@
 # Vault release history
 
+## 0.1.0-beta.22
+
+- Cache Coverage opens in a themed, detachable tab with record counts, notices, last read time and Refresh.
+
+- Format set tiers and multiline descriptions, remove game color tags and decode escaped quotes.
+- Normalize effect and augment names before filtering and sorting. Existing saved effect rules and views recognize the cleaned names.
+
 ## 0.1.0-beta.21
 
 - Quest Search opens with None selected and empty results. Choose None to clear the quest selection.

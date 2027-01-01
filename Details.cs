@@ -26,7 +26,7 @@ public class SpellInfo {
 }
 partial class View {
  static string Join(params string[] values)=>string.Join("   ",values.Where(v=>!string.IsNullOrWhiteSpace(v)));
- static string Clean(string s)=>string.IsNullOrWhiteSpace(s)?"":System.Text.RegularExpressions.Regex.Replace(s.Trim(),@"\s+"," ");
+ static string Clean(string s)=>GameText.Description(s);
  void Detail(){
   var item=grid.SelectedItem as Item;
   Get<Button>("Compare").IsEnabled=item!=null;
@@ -81,7 +81,8 @@ partial class View {
    foreach(var e in x.Effects??new List<Effect>()){
     if(!string.IsNullOrWhiteSpace(e.Name)){
      Text(e.Name,ink,true,8);
-     if(!string.IsNullOrWhiteSpace(e.Description)&&Clean(e.Description)!=e.Name)Text(Clean(e.Description),muted);
+     var description=Clean(e.Description);
+     if(description.Length>0&&description!=e.Name)Text(description,muted);
     }
    }
    if(x.Clicky!=null)Line(Join(x.Clicky.SpellName,x.Clicky.CasterLevel.HasValue?"Caster level "+x.Clicky.CasterLevel:null),x.Clicky.SpellDescription);
@@ -91,7 +92,21 @@ partial class View {
    void Set(string name,string[] lines){
     if(string.IsNullOrEmpty(name))return;
     Tags(host,false,name);
-    foreach(var line in lines??new string[0])if(Clean(line).Length>0)Text(Clean(line),muted);
+    foreach(var raw in lines??new string[0]){
+     var value=Clean(raw);
+     if(value.Length==0)continue;
+     var tier=System.Text.RegularExpressions.Regex.Match(value,@"^\((\d+)\)\s*Set\s*:\s*",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+     if(tier.Success){
+      Text(tier.Groups[1].Value+"-piece bonus",ink,true,7);
+      value=value.Substring(tier.Length);
+     }
+     foreach(var part in value.Split(new[]{"\n\n"},StringSplitOptions.RemoveEmptyEntries)){
+      var block=Text(part,muted,false,4);
+      block.LineHeight=20;
+      if(part!=value&&part.IndexOf('\n')<0&&!part.StartsWith("+")&&raw.IndexOf("<rgb",StringComparison.OrdinalIgnoreCase)>=0)
+       block.FontStyle=FontStyles.Italic;
+     }
+    }
    }
    Set(x.SetBonus1Name,x.SetBonus1Description);Set(x.SetBonus2Name,x.SetBonus2Description);
   }
