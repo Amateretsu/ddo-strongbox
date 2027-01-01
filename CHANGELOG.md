@@ -1,5 +1,9 @@
 # DDO Strongbox release history
 
+## 0.1.0-beta.28
+
+- Merged pull request #2.
+
 ## 0.1.0-beta.27
 
 - Hover tooltips now follow the selected theme and accent across the main window and pop-outs. Long text wraps inside a rounded card.
