@@ -178,5 +178,11 @@ if __name__ == "__main__":
     try:
         sys.exit(analyze(options.base))
     except Exception as error:
+        if isinstance(error, subprocess.CalledProcessError):
+            print(f"{Path(error.cmd[0]).name} exit {error.returncode}")
+            # Report diagnostic IDs and build script offsets without disclosing source.
+            details = (error.stdout or b"") + (error.stderr or b"")
+            for marker in sorted(set(re.findall(rb"(?:CS\d{4}|build\.ps1:\d+|MSB\d{4}|NETSDK\d+)", details))):
+                print(marker.decode())
         print(f"Analysis incomplete ({type(error).__name__}). Verify the SDK, reports, policy and exceptions.", file=sys.stderr)
         sys.exit(2)
