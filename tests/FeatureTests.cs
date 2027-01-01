@@ -22,6 +22,7 @@ partial class View {
   Scenario("Rules");CheckRules();
   Scenario("Rule boundaries");CheckRuleBoundaries();
   Scenario("Rule field editing");CheckFieldEditing(root);
+  CheckContracts();
   Scenario("Filtering");CheckFiltering(root);
   Scenario("Views");CheckViews();
   Scenario("Converter");CheckConversion(root);
@@ -320,6 +321,57 @@ partial class View {
   highFirst=false;
   Check(OrderResults(rows).SequenceEqual(new[]{low,item,none}),"Ascending effect sort keeps absent effects last");
   sortEffect=sortBonus=null;
+ }
+ void CheckContracts(){
+  Scenario("Validation policies");
+  var options=Fields.Names.ToDictionary(n=>n,n=>new[]{"Known"});
+  foreach(var field in Fields.Names){
+   var leaf=Rule.Make(field);
+   leaf.Value=leaf.Numeric?"0":"Known";
+   Check(leaf.WellFormed()&&leaf.Valid(options),"Saved and active defaults for "+field);
+  }
+  var missing=Rule.Make("Character","Away");
+  Check(missing.WellFormed()&&!missing.Valid(options),"Absent choice remains readable but cannot run");
+  options["Character"]=new[]{"Away"};
+  Check(missing.Valid(options),"Returning choice restores validity");
+  foreach(var value in new[]{"-1","2147483648","","bad"}){
+   var level=Rule.Make("Minimum level",value);
+   var rank=Rule.Make("Effect","Known","above",value);
+   Check(!level.WellFormed()&&!level.Valid(options)&&!rank.WellFormed()&&!rank.Valid(options),
+    "Reject invalid numeric threshold and rank ["+value+"]");
+  }
+  foreach(var bad in new[]{Rule.Make("Future"),Rule.Make("Character","Known","future"),
+   Rule.Make("Effect","Known",type:"future")}){
+   Check(!bad.WellFormed()&&!bad.Valid(options),"Invalid rule rejected by both policies for "+bad.Field);
+  }
+  var group=Rule.Group(false,Rule.Make("Quantity",op:"is missing"),Rule.Group(true,Rule.Make("Effect","Known","absent")));
+  Check(group.WellFormed()&&group.Valid(options),"Presence and absent effect need no numeric input");
+  var old=Copy(new Query{Root=Rule.Group(false,Rule.Make("Equipment slot","Armor"))});
+  old.Root.Upgrade();options["Equipment slot"]=new[]{"Chest"};
+  Check(old.Root.WellFormed()&&old.Root.Valid(options),"Legacy slot upgrades before validation");
+
+  Scenario("Match collection");
+  var exact=Gear("Ring",5);
+  var partial=Gear("Amber Ring",5);
+  var other=Gear("Band",5);
+  var hidden=Gear("Hidden Ring",5);
+  hidden.ItemType="Augment";hidden.Prepare("Server / 1","Tester","Inventory");
+  var outside=Gear("Outside Ring",5);outside.Prepare("Server / 1","Other","Inventory");
+  var rows=new[]{partial,other,hidden,outside,exact};
+  foreach(var item in rows)item.SearchName=item.Name;
+  var excluded=new HashSet<Exclusion>{Exclusion.Augment};
+  var before=query;
+  query=new Query{Owner="Tester"};
+  var hits=CollectMatches(rows,"ring",excluded,out var concealed,out int count);
+  Check(hits.SequenceEqual(new[]{exact,partial})&&concealed.SequenceEqual(new[]{hidden})&&count==3,
+   "Exact matches lead and the denominator includes eligible non-name matches");
+  var exception=new ExceptionKey{Name=hidden.Name,ML=5};
+  exceptions.Add(exception);
+  hits=CollectMatches(rows,"ring",excluded,out concealed,out count);
+  Check(hits.SequenceEqual(new[]{exact,partial,hidden})&&concealed.Count==0&&count==4,
+   "An exemption moves the hidden item and updates the denominator");
+  exceptions.Remove(exception);
+  query=before;
  }
  void CheckFiltering(string root){
   var gear=Gear("Vest",5);
