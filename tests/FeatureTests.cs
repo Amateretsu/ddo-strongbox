@@ -302,6 +302,40 @@ partial class View {
   Check(exact.Built.Any(b=>b.Label=="Strength"&&b.Value==2&&b.V2)&&variant.Built.Length==0&&possible.Built.Length==0,
    "Supplemental effects stay on exact name and ML");
   var prior=File.ReadAllBytes(output);
+  File.WriteAllText(Path.Combine(data,"Quests.xml"),@"<Quests>
+   <Quest><Name>Vault</Name><EpicName>Return, Vault</EpicName><AdventurePack>Short</AdventurePack></Quest>
+   <Quest><Name>Vault, Lower</Name><AdventurePack>Long</AdventurePack></Quest>
+   </Quests>");
+  File.WriteAllText(file,xml.Replace("Vault, Lower, Chest","Return, Vault, Chest"));
+  var epic=Path.Combine(root,"epic.json");
+  Check(ConvertFixture(folder,epic)==0&&QuestCatalog.Read(epic).Items.Any(x=>
+   x.Name=="Ring"&&x.ML==5&&x.Quest=="Return, Vault"&&x.Pack=="Short"&&!x.Other),
+   "Epic quest label with comma uses its original quest pack");
+  var app=Path.Combine(root,"Portable");
+  Directory.CreateDirectory(app);
+  var adjacent=Path.Combine(app,"DDOBuilderV2");
+  Directory.Move(folder,adjacent);
+  var missing=Path.Combine(root,"absent.json");
+  InventoryState Probe(string path,Func<Stream> embedded=null)=>
+   new InventoryState(EmptyCache(false),path,root,app,embedded);
+  var imported=Probe(missing);
+  Check(imported.drops.Count==5&&imported.drops.Any(d=>d.Quest=="Return, Vault")&&
+   imported.catalogStatus.StartsWith("DDOBuilderV2")&&!File.Exists(missing)&&
+   !Directory.Exists(QuestCatalog.Images(missing)),"Adjacent Builder data loads without writing a catalog or icons");
+  Check(Probe(output).drops.Any(d=>d.Quest=="Vault, Lower"),"Existing local catalog wins over adjacent Builder");
+  var privateState=Probe(output,()=>File.OpenRead(epic));
+  Check(privateState.catalogStatus.StartsWith("Preloaded")&&privateState.drops.Any(d=>d.Quest=="Return, Vault"),
+   "Bundled preload takes priority over existing catalog");
+  var broken=Probe(output,()=>new MemoryStream(new byte[]{123}));
+  Check(broken.drops.Count==5&&broken.db.Notes.Count>0&&broken.catalogStatus.StartsWith("Local"),
+   "Damaged preload reports a warning and falls back to local catalog");
+  var bad=Path.Combine(root,"bad-catalog.json");
+  File.WriteAllText(bad,"{");
+  var fallback=Probe(bad);
+  Check(fallback.drops.Count==5&&fallback.db.Notes.Count>0&&File.ReadAllText(bad)=="{",
+   "Damaged local catalog remains untouched during automatic import");
+  Directory.Move(adjacent,folder);
+  Check(Probe(missing).drops.Count==0,"Missing optional sources leave catalog empty");
   File.WriteAllText(file,xml.Replace("<MinLevel>5</MinLevel>",""));
   var invalid=File.ReadAllBytes(file);
   Check(ConvertFixture(folder,output,out var diagnostic)==1&&File.ReadAllBytes(output).SequenceEqual(prior),

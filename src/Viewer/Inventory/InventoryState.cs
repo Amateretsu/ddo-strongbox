@@ -16,12 +16,16 @@ partial class View {
   internal Dictionary<string,string[]> lists=new Dictionary<string,string[]>();
   internal Item[] ordered;
   internal InventoryState(){}
-  internal InventoryState(Cache cache,string catalogFile,string profile){
+  internal InventoryState(Cache cache,string catalogFile,string profile,string appDirectory=null,Func<Stream> preload=null){
    db=cache;
    var r=db.Rows;
    ordered=r.OrderBy(x=>x.Name).ThenBy(x=>x.MinimumLevel).ToArray();
    foreach(var item in ordered)item.SearchName=NormalName(item.Name);
-   IndexLoot(catalogFile);
+   if(catalogFile==QuestCatalog.DefaultFile&&appDirectory==null){
+    appDirectory=AppDomain.CurrentDomain.BaseDirectory;
+    preload=()=>typeof(View).Assembly.GetManifestResourceStream("Strongbox.Catalog.json");
+   }
+   IndexLoot(catalogFile,appDirectory,preload);
    library=new EffectCatalog(profile);
    library.Build(r,localCatalog);
    if(library.Error!=null)db.Notes.Add(library.Error);
@@ -35,21 +39,38 @@ partial class View {
    }
    cacheRead=DateTime.Now;
   }
-  void IndexLoot(string catalogFile){
-   QuestCatalog catalog;
-   try{
-    if(!File.Exists(catalogFile)){
-     catalogStatus="No catalog. Run DDO-Strongbox-Catalog-Converter.exe, then click Refresh in Inventory.";
-     return;
+  void IndexLoot(string catalogFile,string appDirectory,Func<Stream> preload){
+   string origin=null;
+   bool failed=false;
+   void TryLoad(string label,Func<QuestCatalog> load){
+    try{
+     localCatalog=load();
+     if(localCatalog!=null)origin=label;
+    }catch(Exception ex){
+     failed=true;
+     db.Notes.Add("Could not load "+label+" catalog. "+ex.Message);
     }
-    localCatalog=catalog=QuestCatalog.Read(catalogFile);
-   }catch(Exception ex){
-    catalogStatus="Could not load the local catalog. Run the converter again, then refresh.";
-    db.Notes.Add(catalogStatus+" "+ex.Message);return;
+   }
+   if(preload!=null)TryLoad("Preloaded",()=>{
+    var stream=preload();
+    return stream==null?null:QuestCatalog.Read(stream);
+   });
+   if(localCatalog==null&&File.Exists(catalogFile))
+    TryLoad("Local",()=>QuestCatalog.Read(catalogFile));
+   if(localCatalog==null&&appDirectory!=null){
+    string folder=Path.Combine(appDirectory,"DDOBuilderV2");
+    if(!Directory.Exists(folder)&&File.Exists(Path.Combine(appDirectory,"DDOBuilder.exe")))
+     folder=appDirectory;
+    if(Directory.Exists(folder))TryLoad("DDOBuilderV2",()=>BuilderCatalog.ConvertFolder(folder,null));
+   }
+   if(localCatalog==null){
+    catalogStatus=(failed?"Could not load catalog. ":"No catalog. ")+
+     "Run DDO-Strongbox-Catalog-Converter.exe, then click Refresh in Inventory.";
+    return;
    }
    var byName=db.Rows.ToLookup(x=>x.Name,StringComparer.OrdinalIgnoreCase);
    var ambiguous=new HashSet<Item>();
-   foreach(var entry in catalog.Items){
+   foreach(var entry in localCatalog.Items){
     var d=new Drop{Name=entry.Name,Icon=entry.Icon,Kind=entry.Kind,Source=entry.Source,Pack=entry.Pack,Quest=entry.Quest,ML=entry.ML,Other=entry.Other};
     var items=byName[d.Name];
     d.Exact=items.Where(x=>x.MinimumLevel==d.ML).OrderByDescending(Power).ThenByDescending(x=>x.Reaper.Length).ToList();
@@ -67,7 +88,8 @@ partial class View {
     d.Review=review==ReviewKind.TradeOff?"Trade-off":review==ReviewKind.Compare?"Compare":"";
     drops.Add(d);
    }
-   catalogStatus=$"Local catalog   /   {drops.Count:N0} items   /   All cached characters and banks";
+   catalogStatus=$"{origin} catalog   /   {drops.Count:N0} items   /   All cached characters and banks";
+   if(failed)catalogStatus+="   /   Check Cache Coverage for import warnings";
   }
  }
 

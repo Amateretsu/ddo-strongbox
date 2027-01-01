@@ -42,10 +42,13 @@ internal static class BuilderCatalog {
  static Dictionary<string,Location> ReadLocations(string file){
   var result=new Dictionary<string,Location>(StringComparer.OrdinalIgnoreCase);
   foreach(XmlElement q in ReadRoot(file,"Quests").SelectNodes("Quest")){
-   string name=Required(q,"Name"),pack=Field(q,"AdventurePack");
-   if(result.TryGetValue(name,out var prior)&&prior.Pack!=pack)
-    throw new InvalidDataException("Conflicting pack assignments for "+name+".");
-   result[name]=new Location{Name=name,Pack=pack};
+   string pack=Field(q,"AdventurePack");
+   foreach(var name in new[]{Required(q,"Name"),Field(q,"EpicName")}){
+    if(name.Length==0)continue;
+    if(result.TryGetValue(name,out var prior)&&prior.Pack!=pack)
+     throw new InvalidDataException("Conflicting pack assignments for "+name+".");
+    result[name]=new Location{Name=name,Pack=pack};
+   }
   }
   if(result.Count==0)throw new InvalidDataException("Quests.xml contains no quests.");
   return result;
@@ -135,7 +138,8 @@ internal static class BuilderCatalog {
   var locations=ReadLocations(Path.Combine(folder,"Quests.xml"));
   var packs=locations.Values.Where(x=>x.Pack.Length>0).Select(x=>x.Pack)
    .Distinct(StringComparer.OrdinalIgnoreCase).ToDictionary(x=>x,StringComparer.OrdinalIgnoreCase);
-  var images=ImageIndex(Path.Combine(folder,"ItemImages"));
+  // In-memory viewer imports do not scan, decode or copy artwork.
+  var images=output==null?null:ImageIndex(Path.Combine(folder,"ItemImages"));
   var copied=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
   var catalog=new QuestCatalog{Version=1,Definitions=Definitions(folder),Items=new List<QuestCatalog.Entry>()};
   foreach(string file in Directory.EnumerateFiles(Path.Combine(folder,"Items"),"*.item").OrderBy(f=>f,StringComparer.OrdinalIgnoreCase)){
@@ -150,12 +154,12 @@ internal static class BuilderCatalog {
      string pack=match?.Pack;
      if(match==null)packs.TryGetValue(label,out pack);
      string icon=Field(item,"Icon");
-     if(!copied.ContainsKey(icon)){
+     if(images!=null&&!copied.ContainsKey(icon)){
       images.TryGetValue(icon,out string filePath);
       copied[icon]=CopyImage(filePath,QuestCatalog.Images(output));
      }
      catalog.Items.Add(new QuestCatalog.Entry{
-      Effects=Modifiers(item,catalog.Definitions),Icon=copied[icon],Name=name,ML=level,Kind=Kind(item),Source=source,Other=match==null,
+      Effects=Modifiers(item,catalog.Definitions),Icon=images==null?null:copied[icon],Name=name,ML=level,Kind=Kind(item),Source=source,Other=match==null,
       Pack=string.IsNullOrWhiteSpace(pack)?null:pack,
       Quest=match?.Name??(label.Length==0?"Unknown source":label)
      });

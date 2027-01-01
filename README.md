@@ -6,7 +6,7 @@ Upgrading from Vault? The app continues to read the same VaultTrove folder. Keep
 
 ## Download
 
-Open [GitHub Releases](https://github.com/Amateretsu/ddo-strongbox/releases) and download **DDO-Strongbox.exe** from the newest prerelease. To import a local DDOBuilderV2 catalog, also download **DDO-Strongbox-Catalog-Converter.exe** from the same release.
+Open [GitHub Releases](https://github.com/Amateretsu/ddo-strongbox/releases) and download **DDO-Strongbox.exe**. Builds with the bundled catalog include Quest Search and item icons offline. The separate converter is optional.
 
 ## Use
 
@@ -14,12 +14,14 @@ Run DDO-Strongbox.exe on Windows with .NET Framework 4.8. Open your characters a
 
 - Search by item name or use Quick to select slots, categories and an inclusive ML range. Enter a value or drag a handle. Press Enter to apply typed changes or Escape to undo a pending edit.
 - Advanced supports nested rules and saved queries. Hidden categories apply in either mode.
-- Quest Search, pack filters and item pictures use an optional local catalog. Inventory works without it. Quest Search opens on None. Type to search globally and select a specific suggestion by click or with the arrows and Enter. Escape closes suggestions first, then clears the search.
+- Quest Search, pack filters and item pictures use the built-in catalog. Quest Search opens on None. Type to search globally and select a specific suggestion by click or with the arrows and Enter. Escape closes suggestions first, then clears the search.
 - Open **Collector** beside Quest Search to find an expansion or pack. Expand a quest or other source to see missing items. Clear **Missing only** to include collected gear. Refresh in Inventory updates docked and popped-out tabs.
 
-Collector measures coverage of the local catalog across all cached characters and banks, independent of inventory filters. A matching name and minimum level (ML) count once per pack, even for multiple copies or sources. Different levels count separately. An item can appear under several quests, so their missing counts may add up to more than the pack total. A possible match with blank ML stays missing until confirmed. Items without a pack appear under **Unassigned**. Progress reflects the current cache, so it can decrease if an item leaves the cache.
+Collector measures coverage of the active catalog across all cached characters and banks, independent of inventory filters. A matching name and minimum level (ML) count once per pack, even for multiple copies or sources. Different levels count separately. An item can appear under several quests, so their missing counts may add up to more than the pack total. A possible match with blank ML stays missing until confirmed. Items without a pack appear under **Unassigned**. Progress reflects the current cache, so it can decrease if an item leaves the cache.
 
 ## Convert a local DDOBuilderV2 installation
+
+The converted catalog serves as a fallback. Refresh keeps using the bundled snapshot when it loads successfully.
 
 1. Start DDO-Strongbox-Catalog-Converter.exe and browse to DDOBuilderV2, its DataFiles directory or a checkout containing Output\DataFiles.
 2. Choose Convert catalog. This reads Quests.xml and Items\*.item and optional ItemBuffs.xml, then copies only referenced images from ItemImages. It does not modify the source files or download data.
@@ -35,11 +37,17 @@ The effect picker includes unowned effects. Explicit Trove types take priority o
 
 ## Quest matching
 
+The viewer uses the embedded catalog and icons first. If the catalog is missing or unreadable, it tries your converted catalog, then a DDOBuilderV2 folder beside the viewer or DDOBuilder.exe in the viewer directory. Automatic import reads data in memory at startup and on Refresh, leaving saved files untouched. Quest matching recognizes epic names.
+
+The standard build requires catalog/catalog.json and catalog/Icons.resources. The latter contains PNG streams keyed by their lowercase SHA-256 hashes. Run build.ps1 -Test -VerifyReproducible and then tests/verify_catalog.ps1 in Windows PowerShell. Each release embeds the snapshot at that revision. To refresh the snapshot, review and replace both files together and update the expected counts in the verification script. The build does not download newer Builder releases.
+
+When Trove omits a quantity for loot marked Named, Strongbox uses 1. Explicit zeroes and stack counts are preserved. A catalog entry alone never counts as an owned item.
+
 Both dropdowns have their own search field. The separate global item and quest search spans all packs. DDO Strongbox matches the longest complete quest or area name before a comma or at the end of the source. Other records keep their full drop text and appear under Other. A pack requires an XML assignment or an exact pack label. Unknown packs stay unassigned. The converter preserves every item record, including items with no location.
 
-Only exact item names and levels assign a catalog icon, quest or pack to cached gear. Missing levels appear as possible matches. Missing or conflicting icons use generic symbols. No catalog, game images or DDOBuilder files are supplied in this project. Keep generated files private.
+Only exact item names and levels assign a catalog icon, quest or pack to cached gear. Missing levels appear as possible matches. Missing or conflicting icons use generic symbols.
 
-For scripted use, run the converter with --convert followed by the input directory and an optional absolute output JSON path. Wait for exit code 0 for success, 1 for conversion errors or 2 for invalid arguments. DDO Strongbox reads only the default catalog location.
+For scripted use, run the converter with --convert followed by the input directory and an optional absolute output JSON path. Wait for exit code 0 for success, 1 for conversion errors or 2 for invalid arguments. The viewer looks for saved JSON only at the default catalog location.
 
 ## Local data
 

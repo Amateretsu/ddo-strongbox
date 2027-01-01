@@ -1,5 +1,9 @@
 # DDO Strongbox release history
 
+- The standard viewer embeds a curated quest and loot catalog with item icons for offline use.
+- Quest Search can read a nearby DDOBuilderV2 installation when no usable local catalog exists. Conversion recognizes epic quest names.
+- Inventory and bank items marked Named default to quantity 1 when Trove omits the count. Explicit counts remain unchanged.
+
 ## 0.1.0-beta.34
 
 - Merged pull request #14.
