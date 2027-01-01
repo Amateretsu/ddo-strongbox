@@ -71,6 +71,7 @@ public class Item {
  public string[] Sets {get;set;}
  public string[] Names {get;set;}
  public string[] Gems {get;set;}
+ internal Bonus[] OriginalBuilt,OriginalSlots;
  public Bonus[] Built,Slotted; public HashSet<string> Quests=new HashSet<string>();
  public int[] Boosts {get;set;}
  public HashSet<string> Packs=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -82,7 +83,7 @@ public class Item {
  public string Mythic => string.Join(", ",Boosts.Select(n=>"+"+n));
  public string Reaper => string.Join(" / ",Names.Where(n=>Regex.IsMatch(n,@"^Reaper(?: \w+)? Enchantment(?:: .+)?$")));
  public string Place => string.Join("  /  ",new[]{Location,TabName,BagName}.Where(s=>!string.IsNullOrEmpty(s)));
- public string Summary => string.Join("   /   ", Names);
+ public string Summary => string.Join("   /   ", (Built??Array.Empty<Bonus>()).Where(b=>b.V2).Select(b=>"[V2] "+b.Display).Concat(Names));
  public void Prepare(string world,string owner,string location){
    World=world; Owner=owner; Location=location;
    EquipsTo=(EquipsTo??new string[0]).Select(slot=>Fields.Equal(slot,"Armor")?"Chest":slot).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();

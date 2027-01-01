@@ -14,7 +14,7 @@ $compiler = dotnet --list-sdks | ForEach-Object {
     }
 } | Select-Object -Last 1
 if (!$compiler -or !(Test-Path $compiler)) {throw 'Install a stable .NET SDK 8 or later.'}
-$files = 'Cache.cs Rules.cs View.cs Bonus.cs EffectPicker.cs Layouts.cs Details.cs Exclusions.cs EffectSort.cs Exceptions.cs Views.cs Version.cs Lists.cs Settings.cs Theme.cs SlotIcons.cs QuickFilters.cs Workspace.cs Catalog.cs'.Split(' ')
+$files = 'Cache.cs Rules.cs View.cs Bonus.cs EffectPicker.cs Layouts.cs Details.cs Exclusions.cs EffectSort.cs Exceptions.cs Views.cs Version.cs Lists.cs Settings.cs Theme.cs SlotIcons.cs QuickFilters.cs Workspace.cs Catalog.cs EffectCatalog.cs CatalogEditor.cs'.Split(' ')
 New-Item -ItemType Directory -Path dist -Force | Out-Null
 $exe = 'dist\Vault-Inventory.exe'
 dotnet $compiler /nologo /nostdlib /deterministic+ /optimize+ @refs /target:winexe /win32icon:Strongbox.ico "/out:$exe" /resource:View.xaml,View.xaml @files

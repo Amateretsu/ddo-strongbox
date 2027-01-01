@@ -8,7 +8,13 @@ using System.Web.Script.Serialization;
 public sealed class QuestCatalog {
  public int Version {get;set;}
  public List<Entry> Items {get;set;}
+ public Dictionary<string,string> Definitions {get;set;}
+ public class Modifier {
+  public string Key,Target,Bonus,Rank;
+  public bool FromDefinition;
+ }
  public class Entry {
+  public List<Modifier> Effects {get;set;}
   public string Pack {get;set;}
   public string Quest {get;set;}
   public string Name {get;set;}

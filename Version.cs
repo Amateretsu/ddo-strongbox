@@ -7,6 +7,6 @@ using System.Reflection;
 [assembly: AssemblyTitle("Vault Inventory")]
 #endif
 [assembly: AssemblyVersion("0.1.0.0")]
-[assembly: AssemblyFileVersion("0.1.0.22")]
+[assembly: AssemblyFileVersion("0.1.0.23")]
 [assembly: AssemblyInformationalVersion(Release.Version)]
-static class Release { public const string Version="0.1.0-beta.22"; }
+static class Release { public const string Version="0.1.0-beta.23"; }

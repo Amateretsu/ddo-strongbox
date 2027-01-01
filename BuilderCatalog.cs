@@ -102,6 +102,39 @@ internal static class BuilderCatalog {
   }finally{if(File.Exists(tmp))File.Delete(tmp);}
   return key;
  }
+ // V2's per-item BonusType can override a generic definition. Never parse DisplayText or Description1.
+ static Dictionary<string,string> Definitions(string folder){
+  string file=Path.Combine(folder,"ItemBuffs.xml");
+  var result=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+  if(!File.Exists(file))return result;
+  foreach(XmlElement buff in ReadRoot(file,"Buffs").SelectNodes("Buff")){
+   string key=Field(buff,"Type");
+   if(key.Length==0)continue;
+   var types=buff.SelectNodes("Effect").Cast<XmlElement>().Select(e=>Field(e,"Bonus"))
+    .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+   string type=types.Length==1?types[0]:"";
+   if(type=="Not Set"||type=="Stacking"||buff["Ignore"]!=null||buff["Requirements"]!=null)type="";
+   if(result.TryGetValue(key,out var previous)&&!string.Equals(previous,type,StringComparison.OrdinalIgnoreCase))type="";
+   result[key]=type;
+  }
+  return result;
+ }
+ static List<QuestCatalog.Modifier> Modifiers(XmlElement item,Dictionary<string,string> definitions){
+  var result=new List<QuestCatalog.Modifier>();
+  foreach(XmlElement buff in item.SelectNodes("Buff")){
+   string key=Field(buff,"Type"),kind=Field(buff,"BonusType");
+   if(key.Length==0||key=="BuffNotFound"||buff["Requirements"]!=null)continue;
+   bool fromDefinition=false;
+   if(buff["BonusType"]==null&&definitions.TryGetValue(key,out var known)&&known.Length>0){
+    kind=known;fromDefinition=true;
+   }
+   if(kind=="Not Set"||kind=="Stacking")kind="";
+   result.Add(new QuestCatalog.Modifier{Key=key,Target=Field(buff,"Item"),Bonus=kind,
+    Rank=Field(buff,"Value1"),FromDefinition=fromDefinition});
+  }
+  return result;
+ }
+
  internal static QuestCatalog ConvertFolder(string root,string output){
   string folder=Locate(root);
   var locations=ReadLocations(Path.Combine(folder,"Quests.xml"));
@@ -109,7 +142,7 @@ internal static class BuilderCatalog {
    .Distinct(StringComparer.OrdinalIgnoreCase).ToDictionary(x=>x,StringComparer.OrdinalIgnoreCase);
   var images=ImageIndex(Path.Combine(folder,"ItemImages"));
   var copied=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
-  var catalog=new QuestCatalog{Version=1,Items=new List<QuestCatalog.Entry>()};
+  var catalog=new QuestCatalog{Version=1,Definitions=Definitions(folder),Items=new List<QuestCatalog.Entry>()};
   foreach(string file in Directory.EnumerateFiles(Path.Combine(folder,"Items"),"*.item").OrderBy(f=>f,StringComparer.OrdinalIgnoreCase)){
    try{
     foreach(XmlElement item in ReadRoot(file,"Items").SelectNodes("Item")){
@@ -127,7 +160,7 @@ internal static class BuilderCatalog {
       copied[icon]=CopyImage(filePath,QuestCatalog.Images(output));
      }
      catalog.Items.Add(new QuestCatalog.Entry{
-      Icon=copied[icon],Name=name,ML=level,Kind=Kind(item),Source=source,Other=match==null,
+      Effects=Modifiers(item,catalog.Definitions),Icon=copied[icon],Name=name,ML=level,Kind=Kind(item),Source=source,Other=match==null,
       Pack=string.IsNullOrWhiteSpace(pack)?null:pack,
       Quest=match?.Name??(label.Length==0?"Unknown source":label)
      });

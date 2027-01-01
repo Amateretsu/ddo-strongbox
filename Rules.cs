@@ -93,9 +93,9 @@ public class Rule {
   if(Effect&&!Bonus.Types.Contains(BonusType))return false;
   if(NoValue)return true;
   if(Numeric)return int.TryParse(Value,out int n)&&n>=0;
-  return lists[Field].Any(s=>Fields.Equal(s,Value))&&(!NeedsRank||(int.TryParse(Amount,out int a)&&a>=0));
+  return lists[Field].Any(s=>Fields.Equal(s,Effect?EffectCatalog.Canonical(Value):Value))&&(!NeedsRank||(int.TryParse(Amount,out int a)&&a>=0));
  }
- public bool Match(Bonus b)=>Fields.Equal(Value,b.Label)&&(BonusType=="All"||b.Type==BonusType)&&(!NeedsRank||b.Value.HasValue&&Fields.Compare(b.Value.Value,Op,int.Parse(Amount)));
+ public bool Match(Bonus b)=>Fields.Equal(EffectCatalog.Canonical(Value),b.Label)&&(BonusType=="All"||b.Type==BonusType)&&(!NeedsRank||b.Value.HasValue&&Fields.Compare(b.Value.Value,Op,int.Parse(Amount)));
  public IEnumerable<Rule> PositiveEffects(){
   if(Children==null){if(Effect&&Op!="absent")yield return this;yield break;}
   foreach(var c in Children)foreach(var e in c.PositiveEffects())yield return e;

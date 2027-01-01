@@ -84,6 +84,10 @@ partial class View {
    return stack;
   }
   var appearance=AppearanceControls(Card("Appearance","Preview Graphite in light or dark mode. Save to keep these colors."));
+  var catalogCard=Card("Effect catalog","Review Trove discoveries and V2 effects, merge aliases, and set local bonus types.");
+  var manage=Btn("Manage effects",()=>{if(library!=null)OpenPane("effect-catalog",CatalogWindow);});
+  manage.HorizontalAlignment=HorizontalAlignment.Left;manage.IsEnabled=library!=null;
+  catalogCard.Children.Add(manage);
   var general=Card("Startup","These defaults apply when you open Vault. Saved queries keep their own socket settings.");
   var row=new UniformGrid{Columns=2,Margin=new Thickness(0,0,0,8)};general.Children.Add(row);
   ComboBox Choice(string label,string[] values){

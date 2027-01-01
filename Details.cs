@@ -64,7 +64,7 @@ partial class View {
   var rules=quickMode?new List<Rule>():query.Root.PositiveEffects().ToList();
   var bonuses=query.Gems?x.Built.Concat(x.Slotted):x.Built.AsEnumerable();
   var matches=bonuses.Where(b=>rules.Any(rule=>rule.Match(b))).Select(b=>b.Label+" ("+b.Type+")"+
-   (b.Value.HasValue?" +"+b.Value+(b.Source.Contains("%")?"%":""):"")+" via "+b.Source).Distinct();
+   (b.Value.HasValue?" +"+b.Value+(b.Source.Contains("%")?"%":""):"")+(b.V2?" via V2":b.V2Type?" via "+b.Source+" (type from V2)":" via "+b.Source)).Distinct();
   if(matches.Any()){Text("Matched",ink,true,5);Tags(host,false,matches.ToArray());}
   host.Children.Add(new Border{Height=1,Background=Theme.Brush("Line"),Margin=new Thickness(0,8,0,5)});
   var glow=new RadialGradientBrush{RadiusX=.72,RadiusY=1.15,Center=new Point(.5,.2),GradientOrigin=new Point(.5,.2)};
@@ -86,6 +86,12 @@ partial class View {
     }
    }
    if(x.Clicky!=null)Line(Join(x.Clicky.SpellName,x.Clicky.CasterLevel.HasValue?"Caster level "+x.Clicky.CasterLevel:null),x.Clicky.SpellDescription);
+  }
+  var supplemental=x.Built.Where(b=>b.V2).ToList();
+  if(supplemental.Count>0){
+   Heading("V2-only effects");
+   Text("Matched by item name and ML. Your copy may differ.",muted);
+   foreach(var b in supplemental)Text("[V2] "+b.Display,ink,true,5);
   }
   if(x.Sets.Length>0){
    Heading("Set bonuses");

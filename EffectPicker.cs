@@ -13,10 +13,19 @@ class EffectPicker:ToggleButton {
  internal readonly ListBox Choices=new ListBox{Height=235,BorderThickness=new Thickness(0),IsTextSearchEnabled=false};
  internal readonly Popup Flyout=new Popup{Placement=PlacementMode.Bottom,StaysOpen=false};
  readonly TextBlock title=new TextBlock{TextTrimming=TextTrimming.CharacterEllipsis};
- readonly string[] options;
+ string[] options;
+ readonly string subject;
+ internal string SelectedItem {get;private set;}
+ internal int SelectedIndex=>Array.IndexOf(options,SelectedItem);
+ internal void SetChoices(string[] list,string previous){
+  options=list;Label(list.Contains(previous)?previous:list.FirstOrDefault());
+  if(Flyout.IsOpen)Narrow();
+ }
  readonly Action<string> changed;
  readonly TextBlock hint=new TextBlock{Margin=new Thickness(9,5,9,4),Foreground=Theme.Brush("Muted")};
- public EffectPicker(string[] values,string selected,Action<string> set,ResourceDictionary resources){
+ public EffectPicker(string[] values,string selected,Action<string> set,ResourceDictionary resources,string subject="effects"){
+  this.subject=subject;
+  System.Windows.Automation.AutomationProperties.SetName(Search,"Search "+subject);
   Resources=resources;Foreground=Theme.Brush("Ink");
   options=values;changed=set;
   Width=235;MinHeight=29;Padding=new Thickness(8,3,7,3);Margin=new Thickness(0,0,7,0);
@@ -57,15 +66,17 @@ class EffectPicker:ToggleButton {
   };
  }
  void Label(string text){
+  SelectedItem=text;
   title.Text=string.IsNullOrEmpty(text)?"Search effects…":text;
   ToolTip=string.IsNullOrEmpty(text)?"Choose an effect by name":text;
  }
  void Narrow(){
-  string term=Search.Text.Trim();
-  var selection=options.Where(n=>n.IndexOf(term,StringComparison.OrdinalIgnoreCase)>=0)
+  string term=Search.Text.Trim().Replace('’','\'');
+  var matches=subject=="effects"&&term.Length>0?EffectCatalog.AliasMatches(term):null;
+  var selection=options.Where(n=>term.Length==0||matches?.Contains(n)==true||n.Replace('’','\'').IndexOf(term,StringComparison.OrdinalIgnoreCase)>=0)
     .OrderBy(n=>string.Equals(n,term,StringComparison.OrdinalIgnoreCase)?0:n.StartsWith(term,StringComparison.OrdinalIgnoreCase)?1:2).ThenBy(n=>term.Length==0?0:n.Length).ToArray();
   Choices.ItemsSource=selection;
-  hint.Text=selection.Length==0?"No matching effects":"Search effects   /   "+selection.Length+" available";View.Dividers(hint);
+  hint.Text=selection.Length==0?"No matching "+subject:"Search "+subject+"   /   "+selection.Length+" available";View.Dividers(hint);
   if(selection.Length>0){Choices.SelectedIndex=0;Choices.ScrollIntoView(selection[0]);}
  }
  internal void Commit(){

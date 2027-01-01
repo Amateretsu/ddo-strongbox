@@ -21,6 +21,8 @@
 !/View.xaml
 !/Converter.cs
 !/Catalog.cs
+!/EffectCatalog.cs
+!/CatalogEditor.cs
 !/BuilderCatalog.cs
 !/build.ps1
 !/CHANGELOG.md

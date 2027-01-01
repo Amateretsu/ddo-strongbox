@@ -44,11 +44,12 @@ partial class View {
  List<Item> OrderResults(List<Item> rows){
   if(sortEffect==null)return rows;
   foreach(var x in rows){
-   var matches=SourceEffects(x).Where(b=>Fields.Equal(b.Label,sortEffect)&&(sortBonus=="Any"||Fields.Equal(b.Type,sortBonus)))
+   var matches=SourceEffects(x).Where(b=>Fields.Equal(b.Label,EffectCatalog.Canonical(sortEffect))&&(sortBonus=="Any"||Fields.Equal(b.Type,sortBonus)))
      .OrderByDescending(b=>b.Value).ToArray();
    var match=matches.FirstOrDefault();
    x.SortRank=match?.Value;
    x.RankDisplay=match==null?"—":!match.Value.HasValue?"Present":("+"+match.Value+(match.Source.Contains("%")?"%":""));
+   if(match!=null&&matches.Any(b=>b.V2&&b.Value==match.Value))x.RankDisplay="[V2] "+x.RankDisplay;
    if(match!=null&&sortBonus=="Any"){
     var types=matches.Where(b=>b.Value==match.Value).Select(b=>b.Type).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(t=>t);
     x.RankDisplay+=" "+string.Join(" / ",types);
@@ -88,7 +89,7 @@ partial class View {
   }
   text.TextChanged+=(s,e)=>Search();
   Search();
-  if(sortEffect!=null&&available.ContainsKey(sortEffect)){options.SelectedItem=sortEffect;options.ScrollIntoView(sortEffect);if(bonus.Items.Contains(sortBonus))bonus.SelectedItem=sortBonus;}
+  if(sortEffect!=null&&available.ContainsKey(EffectCatalog.Canonical(sortEffect))){options.SelectedItem=EffectCatalog.Canonical(sortEffect);options.ScrollIntoView(sortEffect);if(bonus.Items.Contains(sortBonus))bonus.SelectedItem=sortBonus;}
   body.Loaded+=(s,e)=>text.Focus();
   return dialog;
  }

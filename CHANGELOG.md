@@ -1,5 +1,12 @@
 # Vault release history
 
+## 0.1.0-beta.23
+
+- Search inside the Pack and Quest / source dropdowns. The global search still spans all packs.
+- Convert V2 again to populate the effect catalog. The picker includes effects on unowned gear and automatically adds Trove discoveries.
+- Exact item name and ML matches can supply V2-only effects, marked in inventory, details and sort results.
+- Settings now opens an effect catalog editor with local aliases, default types and an unmapped list.
+
 ## 0.1.0-beta.22
 
 - Cache Coverage opens in a themed, detachable tab with record counts, notices, last read time and Refresh.

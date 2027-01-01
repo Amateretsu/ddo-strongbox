@@ -6,8 +6,11 @@ using System.Text.RegularExpressions;
 
 public class Bonus {
  public string Label,Type,Source;
+ public bool V2,V2Type,Explicit;
+ public string Display=>Label+(Type=="Unknown"?"":" ("+Type+")")+(Value.HasValue?" +"+Value:"");
+ internal static Dictionary<string,string> Defaults=>map;
  public int? Value;
- public static readonly string[] Types=("All|Alchemical|Armor|Artifact|Competence|Deflection|Dodge|Enhancement|Equipment|Exceptional|Festive|Inherent|Insightful|Legendary|Luck|Morale|Mythic|Natural Armor|Profane|Protection|Psionic|Quality|Reaper|Resistance|Sacred|Shield|Size|Vitality|Unknown").Split('|');
+ public static readonly string[] Types=("All|Alchemical|Armor|Armor Enhancement|Artifact|Base|Circumstance|Determination|Destiny|Elemental Energy|Elemental Spell Power|False Life|Greater Elemental Spell Power|Implement|Keen|Legendary Elemental Energy|Orb|Penalty|Pirate|Primal|Rage|Shield Enhancement|Weapon Enchantment|Competence|Deflection|Dodge|Enhancement|Equipment|Exceptional|Festive|Inherent|Insightful|Legendary|Luck|Morale|Mythic|Natural Armor|Profane|Protection|Psionic|Quality|Reaper|Resistance|Sacred|Shield|Size|Vitality|Unknown").Split('|');
  static readonly string[] abilities="Strength Dexterity Constitution Intelligence Wisdom Charisma".Split(' ');
  static readonly Dictionary<string,string> map=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
  // Exact label classifications. No descriptions or item hover data are consulted.
@@ -36,7 +39,7 @@ public class Bonus {
   string n=name.Trim();
   if(socket)n=Regex.Replace(n,@"^(Diamond|Topaz|Ruby|Sapphire) of ","");
   var inline=Regex.Match(n,@"^(.+?): \+(\d+) (Exceptional|Competence|Equipment) Bonus$");
-  if(inline.Success){b.Label=inline.Groups[1].Value;b.Value=int.Parse(inline.Groups[2].Value);b.Type=inline.Groups[3].Value;return b;}
+  if(inline.Success){b.Label=inline.Groups[1].Value;b.Value=int.Parse(inline.Groups[2].Value);b.Type=inline.Groups[3].Value;b.Explicit=true;return b;}
   var m=Regex.Match(n,@"^(.+?) (?:- )?\(?\+?(\d+)%?\)?$");
   if(m.Success&&int.TryParse(m.Groups[2].Value,out int amount)){n=m.Groups[1].Value;b.Value=amount;}
   else {
@@ -55,6 +58,7 @@ public class Bonus {
   else if(typed.Success){b.Type=typed.Groups[1].Value=="Insight"?"Insightful":typed.Groups[1].Value;n=typed.Groups[2].Value;}
   else if(socket&&n=="Protection")b.Type="Protection";
   else if(map.TryGetValue(n,out string kind))b.Type=kind;
+  b.Explicit=typed.Success||n=="Weapon / armor bonus"||socket&&n=="Protection"||b.Type=="Legendary";
   if(n=="Globe of True Imperial Blood")b.Value=1;
   b.Label=n;return b;
  }
@@ -64,6 +68,6 @@ public class Bonus {
   if(rounded&&!b.Value.HasValue&&well.TryGetValue(x.MinimumLevel+":"+x.Name,out int rank))b.Value=rank;
   yield return b;
   if(rounded||b.Label=="Globe of True Imperial Blood")
-   foreach(string stat in abilities)yield return new Bonus{Label=stat,Type=b.Type,Value=b.Value,Source=name};
+   foreach(string stat in abilities)yield return new Bonus{Label=stat,Type=b.Type,Value=b.Value,Source=name,Explicit=true};
  }
 }

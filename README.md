@@ -13,10 +13,20 @@ Run Vault-Inventory.exe on Windows with .NET Framework 4.8. Open your characters
 ## Convert a local DDOBuilderV2 installation
 
 1. Start Vault-Catalog-Converter.exe and browse to DDOBuilderV2, its DataFiles directory or a checkout containing Output\DataFiles.
-2. Choose Convert catalog. This reads Quests.xml and Items\*.item and copies only referenced images from ItemImages. It does not modify the source files or download data.
+2. Choose Convert catalog. This reads Quests.xml and Items\*.item and optional ItemBuffs.xml, then copies only referenced images from ItemImages. It does not modify the source files or download data.
 3. Start Vault or click Refresh on Inventory. Run the converter again after updating DDOBuilderV2. The converter replaces the previous catalog after validation. Previously copied icons can remain in the local cache.
 
-The catalog stores item names, levels, types, drop locations, quest or source labels, pack assignments and local image keys. It excludes item descriptions, effects and sets. Vault matches the longest complete quest or area name before a comma or at the end of the source. Other records keep their full drop text and appear under Other. A pack requires an XML assignment or an exact pack label. Unknown packs stay unassigned. The converter preserves every item record, including items with no location.
+The catalog stores item names, levels, types, drop locations, quest or source labels, pack assignments and local image keys. It includes structured item effects and excludes descriptions and sets. Run the current converter again to add effects to an older catalog.
+
+## Effect catalog
+
+Settings → Manage effects opens the local editor. Filter by Unmapped to review unknown bonus types. Choose a default type or merge a label into another effect, then save. Reset removes the selected override. Vault saves these edits in effect-overrides.json beside the catalog. Refresh discovers new Trove effects even without a converted catalog.
+
+The effect picker includes unowned effects. Explicit Trove types take priority over local defaults and built-in mappings. Vault uses matching V2 data to fill unambiguous gaps. Other types remain Unknown. Only exact item name and minimum level matches can add V2-only effects. Check entries marked V2 against the actual item because variants can differ.
+
+## Quest matching
+
+Both dropdowns have their own search field. The separate global item and quest search spans all packs. Vault matches the longest complete quest or area name before a comma or at the end of the source. Other records keep their full drop text and appear under Other. A pack requires an XML assignment or an exact pack label. Unknown packs stay unassigned. The converter preserves every item record, including items with no location.
 
 Only exact item names and levels assign a catalog icon, quest or pack to cached gear. Missing levels appear as possible matches. Missing or conflicting icons use generic symbols. No catalog, game images or DDOBuilder files are supplied in this project. Keep generated files private.
 

@@ -100,10 +100,11 @@ partial class View {
   cacheRead=DateTime.Now;busy=true; db=cache; Get<Button>("Notes").IsEnabled=true;
   var r=db.Rows;
 
-  IndexLoot();reloadQuest?.Invoke();
+  IndexLoot();RefreshEffects();reloadQuest?.Invoke();
   ExclusionCounts(r);
   foreach(string key in Fields.Names){
-   var options=key=="Effect"?r.SelectMany(x=>x.Built.Concat(x.Slotted)).Select(b=>b.Label):r.SelectMany(x=>Fields.Values(x,key));
+   if(key=="Effect")continue;
+   var options=r.SelectMany(x=>Fields.Values(x,key));
    if(key=="Expansion / pack")options=drops.Select(d=>d.Pack);
    if(key=="Quest / source")options=drops.Where(d=>d.Quest!="Unknown source").Select(d=>d.GroupName);
    lists[key]=options.Where(t=>!string.IsNullOrWhiteSpace(t)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(t=>t,StringComparer.OrdinalIgnoreCase).ToArray();
@@ -190,7 +191,7 @@ partial class View {
  List<Drop> drops;
  string catalogStatus;
  void IndexLoot(){
-  imageCache.Clear();
+  imageCache.Clear();localCatalog=null;
   drops=new List<Drop>();
   QuestCatalog catalog;
   try{
@@ -198,7 +199,7 @@ partial class View {
     catalogStatus="No catalog. Run Vault-Catalog-Converter.exe, then click Refresh in Inventory.";
     return;
    }
-   catalog=QuestCatalog.Read(QuestCatalog.DefaultFile);
+   localCatalog=catalog=QuestCatalog.Read(QuestCatalog.DefaultFile);
   }catch(Exception ex){
    catalogStatus="Could not load the local catalog. Run the converter again, then refresh.";
    db.Notes.Add(catalogStatus+" "+ex.Message);return;
@@ -233,8 +234,9 @@ partial class View {
   var info=Caption(catalogStatus);
   Dividers(info);info.Margin=new Thickness(0,4,0,11);info.TextWrapping=TextWrapping.Wrap;Top(info);
   var bar=new WrapPanel();Top(bar);
-  var pack=new ComboBox{Width=228,Margin=Gap};
-  var quest=new ComboBox{Width=255,Margin=Gap,IsEditable=false,IsTextSearchEnabled=true};
+  Action onPack=null,onQuest=null;
+  var pack=new EffectPicker(new[]{"All packs"},"All packs",v=>onPack?.Invoke(),w.Resources,"packs"){Width=228,Margin=Gap};
+  var quest=new EffectPicker(new[]{"None"},"None",v=>onQuest?.Invoke(),w.Resources,"quests and sources"){Width=255,Margin=Gap};
   bar.Children.Add(Caption("Pack"));bar.Children.Add(pack);bar.Children.Add(Caption("Quest / source"));bar.Children.Add(quest);
   var search=new TextBox{Width=236,Padding=new Thickness(7,4,7,4),Margin=Gap,VerticalContentAlignment=VerticalAlignment.Center,ToolTip="Search all quest and item names (Ctrl+F). Use arrows and Enter to select. Esc dismisses suggestions or clears the search."};
   System.Windows.Automation.AutomationProperties.SetName(search,"Search all quests and items");
@@ -271,7 +273,7 @@ partial class View {
     HorizontalOffset=-142,Child=suggestions,Focusable=false,StaysOpen=true,AllowsTransparency=true};
   System.Windows.Automation.AutomationProperties.SetName(suggestions,"Matching quests, sources and items");
   var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(140)};
-  bool rebuilding=false,committing=false;
+  bool committing=false;
   DropChoice chosen=null;
   List<DropChoice> options=new List<DropChoice>();
   List<Drop> ordered=new List<Drop>();
@@ -348,10 +350,8 @@ partial class View {
    var selected=quest.SelectedItem as string;
    var choices=new[]{"None"}.Concat(ordered.Where(d=>pack.SelectedIndex==0||d.PackLabel==(string)pack.SelectedItem)
     .Select(d=>d.GroupName).Distinct().OrderBy(n=>n.StartsWith("Other / ")).ThenBy(n=>n)).ToArray();
-   rebuilding=true;
-   quest.ItemsSource=choices;
-   quest.SelectedIndex=Math.Max(0,Array.IndexOf(choices,selected));
-   rebuilding=false;ShowList();
+   quest.SetChoices(choices,selected);
+   ShowList();
   }
   void Rebuild(){
    CloseHints();timer.Stop();
@@ -361,13 +361,12 @@ partial class View {
    info.Text=catalogStatus;Dividers(info);
    var selected=pack.SelectedItem as string;
    var choices=new[]{"All packs"}.Concat(drops.Select(d=>d.PackLabel).Distinct().OrderBy(s=>s)).ToArray();
-   rebuilding=true;
-   pack.ItemsSource=choices;pack.SelectedIndex=Math.Max(0,Array.IndexOf(choices,selected));
+   pack.SetChoices(choices,selected);
    bar.IsEnabled=drops.Count!=0;Populate();
   }
   timer.Tick+=(s,e)=>ShowList();
-  pack.SelectionChanged+=(s,e)=>{if(!rebuilding)Populate();};
-  quest.SelectionChanged+=(s,e)=>{if(!rebuilding)ShowList();};
+  onPack=Populate;
+  onQuest=ShowList;
   search.TextChanged+=(s,e)=>{
    if(committing)return;
    chosen=null;timer.Stop();UpdateControls();Suggest();
@@ -560,7 +559,7 @@ partial class View {
    else{
     line.Children.Add(Pick(Fields.Builder.Union(new[]{r.Field}),r.Field,157,v=>{r.Field=v;r.BonusType="All";r.Value="";r.Amount=null;r.Op=r.Ops()[0];Draw();}));
     if(r.Effect){
-     line.Children.Add(new EffectPicker(lists["Effect"],r.Value,v=>{r.Value=v;Filter();},w.Resources));
+     line.Children.Add(new EffectPicker(lists["Effect"],EffectCatalog.Canonical(r.Value),v=>{r.Value=v;Filter();},w.Resources));
      var types=Pick(Bonus.Types,r.BonusType,145,v=>{r.BonusType=v;Filter();});
      types.ToolTip="Bonus type / All includes unknown types";
      System.Windows.Automation.AutomationProperties.SetName(types,"Bonus type");

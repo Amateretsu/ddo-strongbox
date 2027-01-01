@@ -18,7 +18,7 @@ sealed class Converter:Form {
   data.Save(output);
   int other=data.Items.Count(x=>x.Other);
   return $"{data.Items.Count:N0} items   /   {data.Items.Count-other:N0} quest or area   /   {other:N0} other   /   {data.Items.Count(x=>x.Icon!=null):N0} with icons\r\n"+
-   $"{data.Items.Count(x=>x.Pack==null):N0} items without a pack. Open Vault or click Refresh.";
+   $"{data.Items.Count(x=>x.Pack==null):N0} without a pack   /   {data.Items.Sum(x=>x.Effects.Count):N0} effect records. Refresh Vault.";
  }
  Converter(){
   Text="Vault Catalog Converter    "+Release.Version;
@@ -33,7 +33,7 @@ sealed class Converter:Form {
   Label Line(string s)=>new Label{Text=s,Dock=DockStyle.Fill,AutoEllipsis=true};
   var title=Line("Build a local quest catalog");title.Font=new Font(Font.FontFamily,16,FontStyle.Bold);
   panel.Controls.Add(title);
-  panel.Controls.Add(Line("Reads local quests, items and PNG icons. Conversion replaces your previous catalog only after validation. The original XML stays unchanged."));
+  panel.Controls.Add(Line("Reads quests, items, structured effects and PNG icons. Conversion replaces your previous catalog only after validation. The original XML stays unchanged."));
   panel.Controls.Add(Line("DDOBuilderV2 folder"));
   var row=new TableLayoutPanel{ColumnCount=2,Dock=DockStyle.Fill,Margin=Padding.Empty};
   row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,106));
