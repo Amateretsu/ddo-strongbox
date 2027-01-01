@@ -6,9 +6,42 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections import Counter
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "security"))
+
+
+class AnalysisTests(unittest.TestCase):
+    def test_moves_duplicates_and_reintroduction(self):
+        import analyze
+        a = analyze.identity("viewer", "CA3075", "src/File.cs", "  doc.LoadXml(input);")
+        moved = analyze.identity("viewer", "CA3075", "src/File.cs", "doc.LoadXml(input);")
+        self.assertEqual(Counter([moved]) - Counter([a]), {})
+        self.assertEqual(Counter([moved, moved]) - Counter([a]), {a: 1})
+        self.assertEqual(Counter([moved]) - Counter(), {a: 1})
+        self.assertNotEqual(a, analyze.identity("converter", "CA3075", "src/File.cs", "doc.LoadXml(input);"))
+
+    def test_broken_reports(self):
+        import analyze
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "absent.sarif"
+            with self.assertRaises(FileNotFoundError):
+                analyze.read_results(path)
+            for text in ("{", '{"runs":[]}', '{"runs":[{"results":[{"ruleId":"AD0001"}]}]}',
+                         '{"runs":[{"results":[{"ruleId":"CS8032"}]}]}'):
+                path.write_text(text)
+                with self.assertRaises(ValueError):
+                    analyze.read_results(path)
+
+    def test_exception_lifetime(self):
+        import analyze
+        item = dict(fingerprint="a"*64, owner="maintainer", reason="fixture", issue="#1", expires="2000-01-01")
+        with self.assertRaises(ValueError):
+            analyze.exceptions([item])
+        with self.assertRaises(ValueError):
+            analyze.exceptions([dict(item, expires="2099-01-01", owner="")])
+        self.assertEqual(analyze.exceptions([dict(item, expires="2099-01-01")]), {item["fingerprint"]: 1})
 
 
 class SecretTests(unittest.TestCase):

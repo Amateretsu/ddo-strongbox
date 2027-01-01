@@ -86,6 +86,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
@@ -142,6 +143,18 @@ jobs:
           name: Strongbox-regression-results
           path: dist/regression-results.json
           if-no-files-found: error
+      - name: Analyze viewer and converter with the pinned SDK
+        shell: pwsh
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          $options = @()
+          if ($env:GITHUB_EVENT_NAME -eq 'pull_request') {
+            if (!$env:PR_BASE) { throw 'Missing PR base' }
+            $options = @('--base', $env:PR_BASE)
+          }
+          python -B security/analyze.py @options | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          if ($LASTEXITCODE) { throw "C# security analysis failed (exit $LASTEXITCODE)" }
       - name: Verify offline catalog and every embedded icon
         shell: powershell
         run: ./tests/verify_catalog.ps1
