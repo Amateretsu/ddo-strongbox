@@ -1,5 +1,7 @@
 # DDO Strongbox release history
 
+- Centralize field changes in the filter rule and verify existing editor and saved-query behavior.
+
 ## 0.1.0-beta.38
 
 - Merged pull request #22.

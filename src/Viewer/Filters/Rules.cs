@@ -86,6 +86,14 @@ public class Rule {
  }
  public string Amount {get;set;}
  public static Rule Group(bool any,params Rule[] children)=>new Rule{Any=any,Children=children.ToList()};
+ internal void ChangeField(string field){
+  Field=field;
+  AccountKey=null;
+  BonusType="All";
+  Value="";
+  Amount=null;
+  Op=Ops()[0];
+ }
  public static Rule Make(string f,string v="",string op=null,string num=null,string type="All"){
   var r=new Rule{Field=f,Value=v,Amount=num,BonusType=type};r.Op=op??r.Ops()[0];return r;
  }
