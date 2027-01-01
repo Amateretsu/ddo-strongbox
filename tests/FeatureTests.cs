@@ -159,6 +159,12 @@ partial class View {
    "All-ability effect includes six individual abilities");
   Check(Gear("Sample",15,"Profane Well Rounded").Built.All(b=>!b.Value.HasValue),"No rank guessed from ML alone");
   Check(!Rule.Make("Minimum level","5","below").Accept(Gear("Unknown",null),true),"Unknown level cannot pass numeric comparison");
+  var threshold=Rule.Group(false,Rule.Make("Minimum level","9","at least"),
+   Rule.Group(true,Rule.Make("Effect","Strength"),Rule.Make("Effect","Dexterity")));
+  var candidates=new[]{Gear("Exact",9,"Strength +2"),Gear("Above",10,"Dexterity +1"),
+   Gear("Unknown",null,"Strength +2"),Gear("Below",8,"Dexterity +1"),Gear("Sibling",9,"Wisdom +3")};
+  var matches=candidates.Where(x=>threshold.Accept(x,true)).Select(x=>x.Name).ToArray();
+  Check(matches.SequenceEqual(new[]{"Exact","Above"}),"Nested threshold expected [Exact, Above] actual ["+string.Join(", ",matches)+"]");
   Check(!Rule.Make("Expansion / pack","Pack","is not").Accept(item,true),"Unassigned pack excluded from negative pack comparison");
   var old=Rule.Make("Equipment slot","Armor");old.Upgrade();
   Check(old.Value=="Chest","Legacy Armor query upgrades to Chest");
@@ -237,13 +243,16 @@ partial class View {
    "Retired column and sort ignored in older view");
   ApplyView(original);
  }
- static int ConvertFixture(string folder,string output){
+ static int ConvertFixture(string folder,string output)=>ConvertFixture(folder,output,out _);
+ static int ConvertFixture(string folder,string output,out string diagnostic){
   var exe=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"DDO-Strongbox-Catalog-Converter.exe");
   var start=new ProcessStartInfo(exe,$"--convert \"{folder}\" \"{output}\""){
    UseShellExecute=false,CreateNoWindow=true,RedirectStandardError=true
   };
   using(var process=Process.Start(start)){
+   var stderr=process.StandardError.ReadToEndAsync();
    if(!process.WaitForExit(30000)){process.Kill();throw new TimeoutException("Converter timed out");}
+   diagnostic=stderr.GetAwaiter().GetResult();
    return process.ExitCode;
   }
  }
@@ -294,8 +303,18 @@ partial class View {
    "Supplemental effects stay on exact name and ML");
   var prior=File.ReadAllBytes(output);
   File.WriteAllText(file,xml.Replace("<MinLevel>5</MinLevel>",""));
-  Check(ConvertFixture(folder,output)==1&&File.ReadAllBytes(output).SequenceEqual(prior),
+  var invalid=File.ReadAllBytes(file);
+  Check(ConvertFixture(folder,output,out var diagnostic)==1&&File.ReadAllBytes(output).SequenceEqual(prior),
    "Invalid import preserves the previous catalog byte for byte");
+  Check(diagnostic.Contains("MinLevel")&&invalid.SequenceEqual(File.ReadAllBytes(file)),
+   "Converter identifies missing MinLevel and leaves invalid source untouched");
+  File.WriteAllText(file,xml.Replace("<MinLevel>5</MinLevel>","<MinLevel>6</MinLevel>"));
+  var repaired=File.ReadAllBytes(file);
+  Check(ConvertFixture(folder,output)==0&&File.ReadAllBytes(file).SequenceEqual(repaired),
+   "Repaired input converts to the same destination without changing source bytes");
+  var retry=QuestCatalog.Read(output);
+  Check(retry.Items.Count==5&&retry.Items.Any(x=>x.Name=="Ring"&&x.ML==6)&&!retry.Items.Any(x=>x.ML==5),
+   "Retry replaces the previous level with the repaired value");
   Check(ConvertFixture(folder,Path.Combine(root,"wrong.txt"))==2,"Converter rejects invalid output extension");
  }
  void CheckMappings(string root){
