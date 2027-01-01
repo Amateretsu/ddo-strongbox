@@ -131,6 +131,13 @@ If hashes differ, check source and resource hashes, compiler hashes and flags, t
 
 If the required SDK is absent, install that version side by side and check PATH. A newer SDK cannot substitute. For a servicing update, change the exact version in global.json, install it and repeat both checks locally and in CI. Compare both output hashes using the same inputs. Revert the pin if verification fails. Add new production C# files to the relevant build.ps1 lists and .gitignore allowlist together.
 
+### Security checks
+
+Run `python -B security/scan.py` from a full clone to check committed files.
+After a fresh Windows build, run `python -B security/analyze.py` to check
+both targets with the pinned SDK. See [SECURITY.md](SECURITY.md) for PR
+comparisons, offline verification, reporting and recovery.
+
 ### Local performance checks
 
 Run the build script with -Benchmark to measure 500, 2,500 and 10,000 synthetic records with a matching catalog. The benchmark uses a temporary profile and an invisible WPF window. After warming up, it reports medians for three refreshes and seven repetitions of each search, filter and sort. The typing case applies five successive prefixes of Azure. The final three prefixes keep the same matches.

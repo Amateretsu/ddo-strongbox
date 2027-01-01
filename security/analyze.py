@@ -48,6 +48,8 @@ def identity(target, rule, source, line):
 
 
 def exceptions(entries):
+    if not isinstance(entries, list):
+        raise ValueError("expected an exception list")
     allowed = Counter()
     for item in entries:
         key = item["fingerprint"]
@@ -57,6 +59,17 @@ def exceptions(entries):
             raise ValueError("invalid or expired exception")
         allowed[key] = 1
     return allowed
+
+
+def blocking(before, after, previous, current):
+    allowed = exceptions(current)
+    if previous is None:
+        return after - allowed
+    # A revoked or expired waiver must not become a permanent baseline finding.
+    # A PR fixing the cause can still remove the expired entry.
+    inherited = before - Counter(item["fingerprint"] for item in previous)
+    approved = exceptions([item for item in previous if item in current])
+    return after - (inherited + approved)
 
 
 def read_results(path):
@@ -96,9 +109,6 @@ def compile_targets(root, work, config, sdk, *, candidate):
                 "/out:" + str(work / (target + ".exe")), "/analyzerconfig:" + str(config),
                 "/errorlog:" + str(report) + ",version=2.1", *["/analyzer:" + str(f) for f in files],
                 *sources, work / "Control.cs", work / "Safe.cs"]
-        # Draft-only negative control. Never included in the shipping build.
-        if candidate and target == "converter":
-            args.append(root / "security/DraftControl.cs")
         subprocess.run(args, cwd=root, capture_output=True, check=True, timeout=180)
         controls = set()
         advisory = 0
@@ -147,12 +157,14 @@ def analyze(base):
         def trusted(path):
             return git("show", f"{base}:{path}") if base and base != BOOTSTRAP else Path(path).read_bytes()
         config.write_bytes(trusted(CONFIG))
-        allowed = exceptions(json.loads(Path(EXCEPTIONS).read_bytes()))
+        current = json.loads(Path(EXCEPTIONS).read_bytes())
+        previous = None
         if base:
-            approved = Counter() if base == BOOTSTRAP else exceptions(json.loads(trusted(EXCEPTIONS)))
-            allowed &= approved
+            previous = [] if base == BOOTSTRAP else json.loads(trusted(EXCEPTIONS))
         digest = hashlib.sha256(config.read_bytes()).hexdigest()
-        print(f"SDK {version} revision {meta['revision']} policy {digest} rules {sorted(RULES)} exceptions {len(allowed)}")
+        if base == BOOTSTRAP and digest != "9d14bc3c3a1cb3adb76c2158826cf9c17e0a366e92ba375dc1722708585dca58":
+            raise ValueError("unexpected initial analyzer configuration")
+        print(f"SDK {version} revision {meta['revision']} policy {digest} rules {sorted(RULES)} exception entries {len(current)}")
         before = Counter()
         if base:
             # Use the trusted base's build recipe and candidate SDK, not the candidate's source list.
@@ -169,7 +181,7 @@ def analyze(base):
                            cwd=old, env=environment, check=True, capture_output=True, timeout=180)
             before = compile_targets(old, work, config, sdk, candidate=False)
         after = compile_targets(root, work, config, sdk, candidate=True)
-        blocked = after - (before | allowed)
+        blocked = blocking(before, after, previous, current)
         print(f"Selected findings: base {sum(before.values())}, candidate {sum(after.values())}, blocking {sum(blocked.values())}")
         return int(bool(blocked))
 

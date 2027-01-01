@@ -56,6 +56,18 @@ class AnalysisTests(unittest.TestCase):
             analyze.exceptions([dict(item, expires="2099-01-01", owner="")])
         self.assertEqual(analyze.exceptions([dict(item, expires="2099-01-01")]), {item["fingerprint"]: 1})
 
+    def test_revocation_and_expiry(self):
+        import analyze
+        key = "a"*64
+        item = dict(fingerprint=key, owner="team", reason="fixture", issue="#1", expires="2000-01-01")
+        found = Counter([key])
+        self.assertEqual(analyze.blocking(found, found, [item], []), found)
+        self.assertFalse(analyze.blocking(found, Counter(), [item], []))
+        current = dict(item, expires="2099-01-01")
+        self.assertEqual(analyze.blocking(Counter(), found, [], [current]), found)
+        self.assertEqual(analyze.blocking(found, found, [item], [current]), found)
+        self.assertFalse(analyze.blocking(Counter(), found, [current], [current]))
+
 
 class SecretTests(unittest.TestCase):
     def test_corrupt_archive(self):
