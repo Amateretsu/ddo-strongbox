@@ -82,6 +82,28 @@ Run the regression suite locally with
 
 The suite uses temporary Trove records, a temporary viewer profile and synthetic DDOBuilderV2 files. It runs the compiled converter and exercises WPF controls in a Windows desktop session. The Windows workflow runs these checks before packaging. A failure stops the build. The test executable stays out of release assets.
 
+### Regression scenarios
+
+| Area | Checks |
+| --- | --- |
+| Inventory and comparisons | Storage labels, malformed records, duplicate copies, comparison and quest panes in both themes |
+| Refresh and partial reads | Publication, rollback, warnings, same-name characters on different accounts, recovery and valid empty data |
+| Saved queries and identity | Protected writes, repair, account confirmation, renumbering and nested rules |
+| Layout and settings, views and local files | Locked files, temporary-file cleanup, read-only fallback and preference round trips |
+| Rules and filtering | Grouped comparisons, unknown levels, socket scope, exclusions and Quick filters |
+| Converter and mappings | Compiled conversion, rejected input, corrected retry, aliases and bonus provenance |
+| Search and ranking, Collector | Row reuse, sorted matches, catalog status and collection display |
+
+If only some files fail, the viewer displays the fresh readable records and identifies the failure in cache notes. Items from an unreadable file can temporarily disappear. Repair the file and refresh to restore them. When errors leave no usable rows, the last populated view stays in place. A valid empty snapshot clears it.
+
+After building with -Test, run the partial-read scenario in its own process with
+
+    .\dist\InventoryTests.exe --partial-reads
+
+This writes dist/partial-results.json without overwriting the full report. For the full suite, check the build exit code and dist/regression-results.json. The report records the scenario counts, first failure, runner exit code and Git revision when available. A missing report means the runner did not produce evidence. Check compilation and setup first. The success-only build manifest is separate.
+
+For a bug fix, keep the failing assertion, its synthetic input and the original failure output. Rerun the unchanged check after the fix and include both revisions and the full suite result in the PR. Cite the Windows job summary and Strongbox-regression-results artifact for the exact tested commit. Use synthetic labels in assertions because failure messages appear in CI. A test merge can have a different SHA from the branch head.
+
 ### Reproducible builds
 
 Add -VerifyReproducible to rebuild the current sources in a clean folder and compare SHA-256 hashes of both executables. This includes uncommitted source edits. It does not contact GitHub. Combine it with -Test to run the regression suite too.
@@ -91,7 +113,7 @@ For the same verification as the Windows job, run these commands in a clean chec
     powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\test_build.ps1
     powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Test -VerifyReproducible
 
-The first command uses temporary copies to exercise SDK selection, missing inputs and checksum failures. The second must report both reproduced binaries and a passing regression suite. Check the exit status before using any output. A failed build may leave older executables in dist.
+The first command uses temporary copies to exercise SDK selection, missing inputs and checksum failures. It also injects an intentionally wrong row count into a disposable test copy and checks that both the runner and build fail for that assertion. The second command must report both reproduced binaries and a passing regression suite. Check the exit status before using any output. A failed build may leave older executables in dist.
 
 Compare the viewer and converter SHA-256 values in the local dist/build-info.json with the **Strongbox-build-info** artifact from the same CI revision. A pull request run may build a merge commit. For a ZIP, revision and dirty status are unknown. Compare the input hashes instead. The diagnostic artifact is separate from published assets.
 
