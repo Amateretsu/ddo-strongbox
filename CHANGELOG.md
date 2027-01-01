@@ -1,5 +1,11 @@
 # DDO Strongbox release history
 
+## 0.1.0-beta.34
+
+- Merged pull request #14.
+
+- Added regression checks for partial inventory reads, account identity, profile repair, nested rules and converter retries. Windows CI now reports results by scenario.
+
 ## 0.1.0-beta.33
 
 - Merged pull request #12.

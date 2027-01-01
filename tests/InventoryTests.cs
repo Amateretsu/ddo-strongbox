@@ -4,29 +4,55 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 
 static class InventoryTests {
- [STAThread] public static int Main(){
+ internal static string Scenario="Setup";
+ internal static readonly Dictionary<string,int> Counts=new Dictionary<string,int>();
+ internal static string Failure;
+ [STAThread] public static int Main(string[] args){
+  bool partialOnly=args.SequenceEqual(new[]{"--partial-reads"});
+  if(args.Length!=0&&!partialOnly)return 2;
   var root=Path.Combine(Path.GetTempPath(),"StrongboxTests-"+Guid.NewGuid().ToString("N"));
-  Directory.CreateDirectory(root);
   try{
+   Directory.CreateDirectory(root);
    Cache.Root=Path.Combine(root,"Trove");
    new Application();
-   View.RunInventoryTests(root);
-   return 0;
-  }catch(Exception error){Console.Error.WriteLine(error);return 1;}
-  finally{Directory.Delete(root,true);}
+   if(partialOnly)View.RunPartialReads(root);
+   else View.RunInventoryTests(root);
+  }catch(Exception error){
+   Failure=Failure??error.GetType().Name;
+   Console.Error.WriteLine("FAIL "+Scenario+": "+error);
+  }
+  try{if(Directory.Exists(root))Directory.Delete(root,true);}
+  catch(Exception error){
+   Console.Error.WriteLine("Cleanup failed: "+error);
+   if(Failure==null){Scenario="Cleanup";Failure=error.GetType().Name;}
+  }
+  int exitCode=Failure==null?0:1;
+  int passed=Counts.Values.Sum();
+  var report=new{scenario=Scenario,passed,groups=Counts,failure=Failure,exitCode};
+  string output=partialOnly?"partial-results.json":"regression-results.json";
+  File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,output),
+   new JavaScriptSerializer().Serialize(report));
+  if(exitCode==0)Console.WriteLine($"All {passed} regression checks passed.");
+  return exitCode;
  }
 }
 
 partial class View {
- static int passed;
+ static void Scenario(string name){InventoryTests.Scenario=name;}
  static void Check(bool ok,string message){
-  if(!ok)throw new Exception(message);
-  passed++;
+  if(!ok){
+   InventoryTests.Failure=InventoryTests.Failure??message;
+   throw new Exception(message);
+  }
+  string group=InventoryTests.Scenario;
+  InventoryTests.Counts.TryGetValue(group,out int passed);
+  InventoryTests.Counts[group]=passed+1;
   Console.WriteLine("PASS "+message);
  }
  static void CheckLocalFiles(string root){
@@ -74,6 +100,7 @@ partial class View {
   Check(failed&&File.ReadAllText(overrides)=="[","Damaged overrides stay protected");
  }
  internal static void RunInventoryTests(string root){
+  Scenario("Inventory");
   void Write(string account,string file,string body){
    var dir=Directory.CreateDirectory(Path.Combine(Cache.Root,"Test",account));
    File.WriteAllText(Path.Combine(dir.FullName,file+".json"),
@@ -128,13 +155,96 @@ partial class View {
   view.w.Width=900;view.w.Height=600;view.w.Opacity=0;view.w.ShowActivated=false;view.w.ShowInTaskbar=false;
   view.w.Show();
   try{
-   view.CheckComparisons(cache,root);
-   view.CheckReliability(root);
+   Scenario("Comparisons");view.CheckComparisons(cache,root);
+   Scenario("Refresh");view.CheckReliability(root);
+   Scenario("Feature setup");
    view.CheckFeatures(Path.Combine(root,"Feature tests"));
-   CheckLocalFiles(Path.Combine(root,"File tests"));
-   Console.WriteLine($"All {passed} regression checks passed.");
+   Scenario("Local files");CheckLocalFiles(Path.Combine(root,"File tests"));
+   RunPartialReads(root,view.library);
   }
   finally{view.w.Close();}
+ }
+ internal static void RunPartialReads(string root,EffectCatalog previous=null){
+  Scenario("Partial reads");
+  string original=Cache.Root;
+  var view=new View{profileFolder=Directory.CreateDirectory(Path.Combine(root,"Partial profile")).FullName};
+  try{
+   Cache.Root=Path.Combine(root,"Partial Trove");
+   view.InitLayout(true);
+   view.CheckPartialReads();
+  }finally{
+   Cache.Root=original;
+   EffectCatalog.Activate(previous);
+   view.w.Close();
+  }
+ }
+ void CheckPartialReads(){
+  string Folder(string account)=>Directory.CreateDirectory(Path.Combine(Cache.Root,"World",account)).FullName;
+  string Inventory(string account)=>Path.Combine(Folder(account),"Alex-inventory.json");
+  const string header=@"{""SchemaVersion"":4,""Server"":""World"",""Name"":""Alex""";
+  void Write(string account,string name){
+   var items=name==null?"":@"{""Container"":""Inventory"",""Name"":"""+name+@"""}";
+   File.WriteAllText(Inventory(account),header+@", ""Inventory"":["+items+"]}");
+  }
+  void Reload()=>Load(new Cache(),Path.Combine(profileFolder,"optional.json"));
+  void ExpectRows(string step,params string[] expected){
+   var actual=grid.Items.Cast<Item>().Select(x=>x.Name).OrderBy(n=>n).ToArray();
+   Check(actual.SequenceEqual(expected),step+" expected ["+string.Join(", ",expected)+"] actual ["+string.Join(", ",actual)+"]");
+  }
+  bool Warning()=>Get<Button>("Notes").IsEnabled&&Get<Button>("Notes").Content.ToString().Contains("\u26a0")&&
+   db.Notes.Any(n=>n.Contains("Alex-inventory.json"));
+
+  File.WriteAllText(Inventory("A"),"{");
+  Reload();
+  Check(db.ReadErrors&&grid.Items.Count==0&&Warning(),"First unreadable snapshot exposes the failed file without inventing rows");
+  Write("A","Old");
+  Reload();
+  Check(!db.ReadErrors&&db.Notes.Any(n=>n.Contains("Missing account file")),"A missing account note is distinct from a parse failure");
+  foreach(string account in new[]{"A","B"}){
+   File.WriteAllText(Path.Combine(Folder(account),"account.json"),header+"}");
+   File.WriteAllText(Path.Combine(Folder(account),"Alex-bank.json"),header+"}");
+  }
+  Write("B","Ring");
+  Reload();
+  ExpectRows("Two accounts named Alex","Old","Ring");
+  var target=db.Rows.Single(x=>x.Name=="Ring");
+  var nested=Rule.Make("Server / account",target.World);
+  nested.AccountKey=target.AccountKey;
+  Store("Scope",new Query{World=target.World,AccountKey=target.AccountKey});
+  Store("Nested",new Query{Root=Rule.Group(false,Rule.Group(true,nested))});
+  Check(ReadQueries()==null,"Both account queries reload from the temporary profile");
+
+  // Insert a folder so A takes B's former ordinal while B's inventory is unreadable.
+  File.WriteAllText(Path.Combine(Folder("0"),"account.json"),header+"}");
+  Write("A","Fresh");
+  File.WriteAllText(Inventory("B"),"{");
+  Reload();
+  ExpectRows("Publish only fresh readable records","Fresh");
+  Check(db.Rows.Single().World==target.World&&db.ReadErrors&&Warning(),"Reused account number and partial-read warning are visible");
+  foreach(string name in new[]{"Scope","Nested"}){
+   Apply(PrepareQuery(name,m=>throw new Exception("Unexpected legacy prompt")),name);
+   ExpectRows(name+" rejects the other Alex");
+  }
+  Apply(new Query(),null);
+  Write("B","Repaired");
+  Reload();
+  ExpectRows("Repair publishes each source once","Fresh","Repaired");
+  Check(!db.ReadErrors&&db.Notes.Count==0&&Get<Button>("Notes").Content.ToString()=="Cache info","Repair clears the prior warning");
+  foreach(string name in new[]{"Scope","Nested"}){
+   Apply(PrepareQuery(name,m=>throw new Exception("Unexpected legacy prompt")),name);
+   ExpectRows(name+" reconnects to original account","Repaired");
+  }
+  File.WriteAllText(Inventory("A"),"{");
+  File.WriteAllText(Inventory("B"),"{");
+  bool rejected=false;
+  try{Reload();}catch(InvalidDataException ex){rejected=ex.Message.Contains("Alex-inventory.json");}
+  Check(rejected&&db.Rows.Count==2&&current=="Nested","No usable rows preserves the prior snapshot and active filter");
+  ExpectRows("Filtered results survive a failed refresh","Repaired");
+  Apply(new Query(),null);
+  Write("A",null);Write("B",null);
+  Reload();
+  Check(!db.ReadErrors&&db.Rows.Count==0&&grid.Items.Count==0&&Get<TextBlock>("Count").Text.StartsWith("0 of 0"),
+   "Valid empty inputs clear rows and counts");
  }
  static IEnumerable<T> Controls<T>(DependencyObject parent) where T:DependencyObject{
   foreach(var child in LogicalTreeHelper.GetChildren(parent).OfType<DependencyObject>()){
@@ -192,6 +302,7 @@ partial class View {
   Check(Refresh().IsCompleted&&w.IsEnabled,"Concurrent refresh is ignored");
   refreshing=false;
 
+  Scenario("Saved queries and identity");
   var legacy=new Query{World="Test \u00b7 2",Root=Rule.Group(false,Rule.Group(true,Rule.Make("Server / account","Test / 2")))};
   var examples=new Dictionary<string,object>{{"Old",legacy},{"Bad",null},{"Missing",new{}},
    {"Broken tree",new Query{Root=Rule.Group(false,new Rule[]{null})}},
@@ -206,7 +317,11 @@ partial class View {
   try{Store("Old",null);}catch(IOException){protectedFile=true;}
   Check(protectedFile&&File.ReadAllText(QueriesFile)==text,"Mixed query file protected against edits");
   File.WriteAllText(QueriesFile,"{");
+  var damaged=File.ReadAllBytes(QueriesFile);
   Check(ReadQueries()!=null&&blocked&&File.ReadAllText(QueriesFile)=="{","Unreadable queries protected");
+  bool refused=false;
+  try{Store("New",new Query());}catch(IOException){refused=true;}
+  Check(refused&&damaged.SequenceEqual(File.ReadAllBytes(QueriesFile)),"Rejected save preserves damaged query bytes");
   File.WriteAllText(QueriesFile,serializer.Serialize(new Dictionary<string,Query>{{"Old",legacy}}));
   Check(ReadQueries()==null&&!blocked&&PrepareQuery("Old",m=>false)==null,"Declining legacy match cancels load");
   int prompts=0;
@@ -214,6 +329,7 @@ partial class View {
   Check(prompts==1&&confirmed.AccountKey==db.Accounts["Test / 2"]&&saved["Old"].AccountKey==null&&
    confirmed.Root.AccountRules().Single().AccountKey==confirmed.AccountKey,"Confirm once per account without changing saved query");
   Store("Old",confirmed);
+  Check(!Directory.EnumerateFiles(root,"queries.json*.tmp").Any(),"Repaired query file accepts edits without staging residue");
   Check(ReadQueries()==null&&PrepareQuery("Old",m=>false)!=null,"Saved confirmation survives reload");
   Rule NestedAccount()=>query.Root.Children.Single().Children.Single();
   ComboBox OperatorBox()=>Controls<ComboBox>(last[NestedAccount()]).Single(b=>b.Items.Contains("is present"));
@@ -275,6 +391,7 @@ partial class View {
   Box("World").SelectedIndex=0;
   Check(query.AccountKey==null,"All accounts clears identity");
 
+  Scenario("Layout and settings");
   Check(ReadLayout()==Right&&!protectLayout,"Missing layout uses default");
   SaveLayout(Left);SaveLayout(Right);
   Check(ReadLayout()==Right&&Directory.GetFiles(root,"layout.txt*.tmp").Length==0,"Layout replace leaves no temporary file");

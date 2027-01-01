@@ -78,6 +78,39 @@ try {
         Assert-BuildFailure "Clean build differs for dist\$tamper" @{ VerifyReproducible = $true }
         if (Test-Path dist/build-info.json) { throw 'Stale build evidence survived failure' }
     }
+
+    # The copied runner must reach an actual assertion. A compiler error cannot satisfy this check.
+    $source = [IO.File]::ReadAllText((Join-Path $root 'tests/InventoryTests.cs'))
+    $anchor = 'var places=new Cache().Rows;'
+    if (!$source.Contains($anchor)) { throw 'Missing inventory fixture for the negative control' }
+    $probe = 'Check(places.Count==4,"negative control expected 4 actual "+places.Count);'
+    [IO.File]::WriteAllText("$stage/tests/InventoryTests.cs", $source.Replace($anchor, "$anchor`n  $probe"))
+    $oldTemp = $env:TEMP
+    $oldTmp = $env:TMP
+    try {
+        $env:TEMP = $env:TMP = $stage
+        $child = Start-Process -FilePath powershell.exe -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Test' `
+            -WorkingDirectory $stage -WindowStyle Hidden -Wait -PassThru `
+            -RedirectStandardOutput "$stage/out.log" -RedirectStandardError "$stage/error.log"
+    } finally {
+        $env:TEMP = $oldTemp
+        $env:TMP = $oldTmp
+    }
+    $expected = 'negative control expected 4 actual 3'
+    if (!$child.ExitCode -or !(Select-String -SimpleMatch $expected -Path error.log -Quiet)) {
+        Get-Content out.log,error.log
+        throw 'Expected a nonzero build exit from the injected assertion'
+    }
+    if (Test-Path dist/build-info.json) { throw 'Failed tests left success evidence' }
+    if (Get-ChildItem -Directory -Filter 'StrongboxTests-*') { throw 'Leaked test profile after failure' }
+    $result = Get-Content -Raw dist/regression-results.json | ConvertFrom-Json
+    if ($result.exitCode -ne 1 -or $result.scenario -ne 'Inventory' -or $result.failure -ne $expected) {
+        throw 'Missing scenario or failure details'
+    }
+    if ('revision' -notin $result.PSObject.Properties.Name -or $null -ne $result.revision) {
+        throw 'Expected explicit unknown revision in the isolated failure report'
+    }
+    Write-Output "PASS Inventory assertion rejected by runner and build ($expected)"
 } finally {
     Pop-Location
     if ((Split-Path $stage -Leaf) -eq $name) { Remove-Item -LiteralPath $stage -Recurse -Force }
