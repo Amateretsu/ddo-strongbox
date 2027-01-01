@@ -371,7 +371,9 @@ partial class View {
   try{Store("New",new Query());}catch(IOException){refused=true;}
   Check(refused&&damaged.SequenceEqual(File.ReadAllBytes(QueriesFile)),"Rejected save preserves damaged query bytes");
   File.WriteAllText(QueriesFile,serializer.Serialize(new Dictionary<string,Query>{{"Old",legacy}}));
+  var legacyBytes=File.ReadAllBytes(QueriesFile);
   Check(ReadQueries()==null&&!blocked&&PrepareQuery("Old",m=>false)==null,"Declining legacy match cancels load");
+  Check(legacyBytes.SequenceEqual(File.ReadAllBytes(QueriesFile)),"Declining legacy confirmation preserves the file");
   int prompts=0;
   var confirmed=PrepareQuery("Old",m=>{prompts++;return true;});
   Check(prompts==1&&confirmed.AccountKey==db.Accounts["Test / 2"]&&saved["Old"].AccountKey==null&&
@@ -425,6 +427,8 @@ partial class View {
   Check(restored.World=="Test / 3"&&db.Rows.Single(x=>restored.Accept(x,library)).World=="Test / 3","Saved scope follows reordered account");
   var missing=new Cache();missing.Accounts.Remove("Test / 3");missing.Rows.RemoveAll(x=>x.World=="Test / 3");
   Load(missing,file);
+  Load(missing,file);
+  Check(query.World=="Test / 3"+MissingAccount,"Repeated refresh marks an absent account only once");
   Check(query.World.EndsWith(MissingAccount)&&!db.Rows.Any(query.InScope)&&grid.Items.Count==0,
    "Missing account cannot fall through to reused number");
   OperatorBox().SelectedItem="is present";

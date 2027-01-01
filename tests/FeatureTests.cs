@@ -620,6 +620,12 @@ partial class View {
   Check(q.Root.Valid(mapped,b)&&!q.Root.Valid(original,b)&&q.Accept(right,b),"Alternate catalog follows a chained alias");
   Check(q.Root.Valid(original,a)&&q.Accept(left,a),"Evaluating B leaves A validation and matching intact");
   Check(q.Root.Valid(mapped,b)&&q.Accept(right,b),"Evaluating A leaves B intact");
+  var picker=new EffectPicker(new[]{"Wisdom","Dexterity"},null,v=>{},w.Resources,catalog:b);
+  picker.Search.Text="Strength";
+  Check(picker.Choices.Items.Cast<string>().SequenceEqual(new[]{"Wisdom"}),"Picker searches chained aliases in its catalog");
+  b.Change("Strength",null,null);
+  b.Build(new List<Item>{right},null);
+  Check(q.Accept(left,a)&&q.Accept(right,b)&&!q.Root.Valid(mapped,b),"Resetting B leaves A intact and updates B");
  }
  void CheckMappings(string root){
   CheckAliasIsolation(root);
