@@ -138,7 +138,7 @@ partial class View {
    packs=CollectionPack.Build(drops);
    content.Visibility=packs.Count==0?Visibility.Collapsed:Visibility.Visible;
    info.Text=drops.Count==0?catalogStatus:packs.Count==0?"No collectible items remain after excluding standard weapons.":
-    "Local catalog    /    All cached characters and banks    /    One per name and ML    /    Standard weapon lines excluded.";
+    catalogStatus+"    /    One per name and ML    /    Standard weapon lines excluded.";
    FilterPacks();
   }
   list.SelectionChanged+=(s,e)=>ShowPack();

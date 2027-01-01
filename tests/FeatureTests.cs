@@ -59,6 +59,12 @@ partial class View {
    "Both Collector lists retain unique gear, shields, armor, crafting bases, raid and starter weapons");
   Check(drops.Count==entries.Count&&drops.Single(d=>d.Name==generic[0]).Exact.Count==1&&db.Rows.Count==2,
    "Collector filtering leaves Quest Search drops and cached inventory intact");
+  CommitInventory(new InventoryState(cache,file,root,root,()=>File.OpenRead(file)));
+  Get<Button>("Collector").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  Check(Controls<TextBlock>(active.Content).Any(t=>t.Text.Contains("Preloaded catalog"))&&
+   Controls<TextBlock>(active.Content).Any(t=>t.Text.Contains("1 / 10 collected")),
+   "Collector identifies the preloaded catalog while counting only eligible gear");
+  active.Float.Close();
  }
  void CheckCollection(string root){
   var file=Path.Combine(root,"collection.json");
