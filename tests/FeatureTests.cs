@@ -496,6 +496,25 @@ partial class View {
   var oldIndex=new InventoryState(EmptyCache(false),multi,root);
   Check(oldIndex.drops.Count(d=>d.Name=="Ring"&&d.ML==5)==2,
    "Older catalogs only infer secondary quests established by another primary record");
+  var reviewed=Path.Combine(root,"reviewed.json");
+  File.WriteAllText(reviewed,@"{""Version"":1,""Locations"":[
+   {""label"":""Hill"",""pack"":""North""},{""label"":""Vault, Lower"",""pack"":""South""}],
+   ""Items"":[{""Name"":""Coin"",""Kind"":""Gear"",""ML"":4,""Quest"":""Hill"",""Pack"":""North"",
+    ""Source"":""Hill and Vault, Lower end chest"",""AdditionalQuests"":[""Vault, Lower"",""hill"",""Vault, Lower""]},
+   {""Name"":""Key"",""Kind"":""Gear"",""ML"":4,""Quest"":""Hill"",""Pack"":""North"",
+    ""Source"":""Hill; Vault, Lower, chest"",""AdditionalQuests"":[""Vault, Lower""]},
+   {""Name"":""Gem"",""Kind"":""Gear"",""ML"":4,""Quest"":""Hill"",""Pack"":""North"",
+    ""Source"":""Hill, turn in after Vault, Lower"",""AdditionalQuests"":[""Vault"",""Vault, Lower, chest""]}]}");
+  var reviewedCache=EmptyCache(false);
+  var coin=Gear("Coin",4);
+  reviewedCache.Rows.Add(coin);
+  var known=new InventoryState(reviewedCache,reviewed,root);
+  Check(known.drops.Count==5&&coin.Quests.SetEquals(new[]{"Hill","Vault, Lower"})&&
+   coin.Packs.SetEquals(new[]{"North","South"})&&known.drops.Single(d=>d.Name=="Coin"&&d.Secondary).Source=="Hill and Vault, Lower end chest",
+   "Reviewed quest links preserve source prose and assign the exact destination pack");
+  Check(known.drops.Count(d=>d.Name=="Key")==2&&known.drops.Count(d=>d.Name=="Gem")==1&&
+   CollectionPack.Build(known.drops).Single(p=>p.Name=="South").Collected==1,
+   "Reviewed links deduplicate parsed locations and reject partial names and reward prose");
   File.WriteAllText(file,xml.Replace("Vault, Lower, Chest","Return, Vault, Chest"));
   var app=Path.Combine(root,"Portable");
   Directory.CreateDirectory(app);
