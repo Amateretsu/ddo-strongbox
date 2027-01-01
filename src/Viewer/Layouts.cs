@@ -11,32 +11,42 @@ partial class View {
  string mode=Stacked;
  bool folded;
  bool Sidebar=>mode==Left&&!folded&&!quickMode;
- string LayoutPath=>Path.Combine(Path.GetDirectoryName(path),"layout.txt");
+ string LayoutPath=>Path.Combine(profileFolder,"layout.txt");
+ bool protectLayout;
  string ReadLayout(){
   try{
-   if(File.Exists(LayoutPath)){
-    var value=File.ReadAllText(LayoutPath).Trim();
-    if(Modes.Contains(value))return value;
-   }
-  }catch(IOException){}catch(UnauthorizedAccessException){}
+   var value=LocalFiles.ReadOptionalText(LayoutPath)?.Trim();
+   if(value==null)return Right;
+   if(Modes.Contains(value))return value;
+   protectLayout=true;
+  }catch(System.Text.DecoderFallbackException){protectLayout=true;}
+  catch(IOException){protectLayout=true;}catch(UnauthorizedAccessException){protectLayout=true;}
   return Right;
+ }
+ void SaveLayout(string next){
+  if(protectLayout)throw new IOException("The original layout file could not be read and has been preserved.");
+  LocalFiles.WriteText(LayoutPath,next);
  }
  void InitLayout(bool test){
   var selector=Box("LayoutMode");
   selector.ItemsSource=Modes;selector.SelectedItem=Stacked;
+  var previous=ReadLayout();
+  bool starting=true;
+  if(protectLayout)selector.ToolTip="Unreadable layout file preserved. Layout changes are temporary.";
   selector.SelectionChanged+=(s,e)=>{
    if(!(selector.SelectedItem is string next)||mode==next)return;
    mode=next;folded=false;ArrangePanels();
+   if(starting||protectLayout)return;
    try{
-    Directory.CreateDirectory(Path.GetDirectoryName(LayoutPath));
-    File.WriteAllText(LayoutPath,next);
+    SaveLayout(next);
     selector.ToolTip="Switch layout";
    }catch(Exception err){
     selector.ToolTip="Could not save layout. "+err.Message;
     if(!test)MessageBox.Show(w,selector.ToolTip.ToString(),"DDO Strongbox");
    }
   };
-  if(!test){selector.SelectedItem=Modes.Contains(prefs.Layout)?prefs.Layout:ReadLayout();Fold(prefs.Collapse);}
+  if(!test){selector.SelectedItem=Modes.Contains(prefs.Layout)?prefs.Layout:previous;Fold(prefs.Collapse);}
+  starting=false;
  }
  void Fold(bool hide){
   if(folded==hide||mode==Only)return;

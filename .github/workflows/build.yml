@@ -61,18 +61,19 @@ jobs:
         with:
           ref: ${{ needs.version.outputs.tag || github.sha }}
           persist-credentials: false
-      - name: Compile and verify version
+      - name: Build both executables and run regression tests
+        timeout-minutes: 10
         env:
           RELEASE_TAG: ${{ needs.version.outputs.tag }}
         shell: pwsh
         run: |
+          $options = @{ Test = $true }
           if ($env:RELEASE_TAG) {
-            ./build.ps1 -Tag $env:RELEASE_TAG
+            $options.Tag = $env:RELEASE_TAG
           } elseif ($env:GITHUB_REF_TYPE -eq 'tag') {
-            ./build.ps1 -Tag $env:GITHUB_REF_NAME
-          } else {
-            ./build.ps1
+            $options.Tag = $env:GITHUB_REF_NAME
           }
+          ./build.ps1 @options
       - name: Package matching source and notices
         shell: pwsh
         run: |

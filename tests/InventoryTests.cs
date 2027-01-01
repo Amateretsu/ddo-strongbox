@@ -1,0 +1,358 @@
+// SPDX-License-Identifier: MPL-2.0
+// Run with powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Test
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+
+static class InventoryTests {
+ [STAThread] public static int Main(){
+  var root=Path.Combine(Path.GetTempPath(),"StrongboxTests-"+Guid.NewGuid().ToString("N"));
+  Directory.CreateDirectory(root);
+  try{
+   Cache.Root=Path.Combine(root,"Trove");
+   new Application();
+   View.RunInventoryTests(root);
+   return 0;
+  }catch(Exception error){Console.Error.WriteLine(error);return 1;}
+  finally{Directory.Delete(root,true);}
+ }
+}
+
+partial class View {
+ static int passed;
+ static void Check(bool ok,string message){
+  if(!ok)throw new Exception(message);
+  passed++;
+  Console.WriteLine("PASS "+message);
+ }
+ static void CheckLocalFiles(string root){
+  string file=Path.Combine(root,"nested","settings.json");
+  Check(LocalFiles.ReadOptionalJson<Dictionary<string,string>>(file)==null,"Missing profile directory uses defaults");
+  LocalFiles.WriteJson(file,new Dictionary<string,string>{{"name","Belt \u2014 \u2605"}});
+  Check(LocalFiles.ReadOptionalJson<Dictionary<string,string>>(file)["name"]=="Belt \u2014 \u2605",
+   "Shared JSON writer creates directories and round-trips Unicode");
+  var previous=File.ReadAllBytes(file);
+  bool Clean()=>!Directory.EnumerateFiles(Path.GetDirectoryName(file),"*.tmp").Any();
+  bool failed=false;
+  try{
+   LocalFiles.WriteText(file,"pending",temp=>{
+    if(File.ReadAllText(temp)!="pending")throw new Exception("Incomplete staged write");
+    throw new InvalidDataException("Reject fixture");
+   });
+  }catch(InvalidDataException){failed=true;}
+  Check(failed&&previous.SequenceEqual(File.ReadAllBytes(file))&&Clean(),"Rejected write preserves original and removes temporary file");
+  failed=false;
+  using(File.Open(file,FileMode.Open,FileAccess.ReadWrite,FileShare.None)){
+   try{LocalFiles.WriteText(file,"locked");}catch(IOException){failed=true;}
+  }
+  Check(failed&&previous.SequenceEqual(File.ReadAllBytes(file))&&Clean(),"Locked destination survives failed replacement");
+  LocalFiles.WriteBytes(file,new byte[]{0xff,0xff,0xff});
+  failed=false;
+  try{LocalFiles.ReadOptionalText(file);}catch(System.Text.DecoderFallbackException){failed=true;}
+  Check(failed,"Unreadable UTF-8 is not silently repaired");
+  LocalFiles.WriteText(file,"null");
+  failed=false;
+  try{LocalFiles.ReadOptionalJson<Dictionary<string,string>>(file);}catch(InvalidDataException){failed=true;}
+  Check(failed,"JSON null is distinguished from missing profile");
+  var valid=new QuestCatalog{Version=1,Items=new List<QuestCatalog.Entry>{
+   new QuestCatalog.Entry{Name="Fixture",Kind="Test",ML=1,Quest="Fixture",Source="Fixture"}}};
+  valid.Save(file);
+  previous=File.ReadAllBytes(file);
+  valid.Items.Clear();
+  failed=false;
+  try{valid.Save(file);}catch(InvalidDataException){failed=true;}
+  Check(failed&&previous.SequenceEqual(File.ReadAllBytes(file))&&Clean(),"Catalog validated before replacing prior file");
+  var overrides=Path.Combine(root,"effect-overrides.json");
+  File.WriteAllText(overrides,"[");
+  var library=new EffectCatalog(root);
+  failed=false;
+  try{library.Change("Strength",null,"Quality");}catch(InvalidDataException){failed=true;}
+  Check(failed&&File.ReadAllText(overrides)=="[","Damaged overrides stay protected");
+ }
+ internal static void RunInventoryTests(string root){
+  void Write(string account,string file,string body){
+   var dir=Directory.CreateDirectory(Path.Combine(Cache.Root,"Test",account));
+   File.WriteAllText(Path.Combine(dir.FullName,file+".json"),
+    "{\"SchemaVersion\":4,\"Server\":\"Test\",\"Name\":\"Alex\","+body+"}");
+  }
+  const string ring=@"{""Name"":""Ring"",""MinimumLevel"":5,""Container"":""Inventory""}";
+  Write("A","Alex-inventory",@"""Inventory"":["+ring+@",null,42,{""Effects"":[null],""Name"":""Bad""},
+   {""Name"":""Bad"",""MinimumLevel"":""invalid""},{""Name"":""Bad"",""AugmentSlots"":[null]},
+   {""Name"":""Boots"",""AugmentSlots"":[{""Effect"":{""Name"":""Diamond of Strength +2""}}]}]");
+  Write("A","Alex-bank",@"""PersonalBank"":{""Items"":{""1"":null,""2"":{""Name"":""Belt""}}},
+    ""ReincarnationBank"":{""Items"":{""3"":{""Name"":""Gloves""}}}");
+  Write("A","account",@"""SharedBank"":{""Items"":{""1"":{""Name"":""Bad"",""Quantity"":""x""},""2"":{""Name"":""Cloak""}}}");
+  Write("B","Alex-inventory",@"""Inventory"":["+ring+"]");
+  Write("B","Alex-bank",@"""PersonalBank"":null");
+  Write("B","account",@"""CraftingBank"":null");
+  var cache=new Cache();
+  foreach(var n in cache.Notes)Console.WriteLine(n);
+  Check(cache.Rows.Count==6&&cache.Rows.Single(x=>x.Name=="Boots").Slotted.Single().Value==2,
+   "Malformed inventory records isolated, later socketed gear retained");
+  Check(cache.Rows.Any(x=>x.Location=="Shared bank"&&x.Name=="Cloak")&&
+   cache.Rows.Any(x=>x.Location=="Personal bank"&&x.Name=="Belt")&&cache.Rows.Any(x=>x.Name=="Gloves"),
+   "Malformed bank records isolated across storage types");
+  Check(cache.Notes.Count==3&&cache.Notes.Any(n=>n.Contains("skipped 5"))&&
+   cache.Notes.Count(n=>n.Contains("skipped 1"))==2,"Coverage reports exact skip counts");
+  Check(cache.CharacterCount==2,"Same name across accounts counted twice, banks deduplicated");
+  Item Make(params string[] names){
+   var x=new Item{Name="Ring",MinimumLevel=5,Effects=names.Select(n=>new Effect{Name=n}).ToList()};
+   x.Prepare("Test / 2","Alex","Personal bank");return x;
+  }
+  const string a="Reaper Enchantment: A",b="Reaper Enchantment: B",boost="Mythic Weapon Boost +2";
+  var pair=new List<Item>{Make(a,b),Make(boost,b,a)};
+  Check(Flag(pair)=="Highest Mythic +2"&&new Drop{Exact=pair}.Reaper==a+" / "+b,
+   "Order-independent comparison and quest summary preserve display order");
+  Check(Flag(new List<Item>{Make(a),Make(boost,b)}).Contains("Trade-off"),"Genuine trade-off");
+  Check(Flag(new List<Item>{Make(a),Make(b)}).Contains("Different"),"Different effects at equal Mythic");
+  Check(ReviewCopies(new List<Item>{Make(a),Make(boost,b),Make(boost,a)},out int highest)==ReviewKind.Compare&&highest==2,
+   "Lower copy matching a top Reaper effect requires comparison only");
+  Check(ReviewCopies(new List<Item>{Make(a),Make(boost,b)},out _)==ReviewKind.TradeOff&&
+   ReviewCopies(pair,out _)==ReviewKind.None,"Quest flags independent of summary wording");
+  var view=new View{profileFolder=root};
+  view.InitLayout(true);
+  view.w.Width=900;view.w.Height=600;view.w.Opacity=0;view.w.ShowActivated=false;view.w.ShowInTaskbar=false;
+  view.w.Show();
+  try{
+   view.CheckComparisons(cache,root);
+   view.CheckReliability(root);
+   view.CheckFeatures(Path.Combine(root,"Feature tests"));
+   CheckLocalFiles(Path.Combine(root,"File tests"));
+   Console.WriteLine($"All {passed} regression checks passed.");
+  }
+  finally{view.w.Close();}
+ }
+ static IEnumerable<T> Controls<T>(DependencyObject parent) where T:DependencyObject{
+  foreach(var child in LogicalTreeHelper.GetChildren(parent).OfType<DependencyObject>()){
+   if(child is T found)yield return found;
+   foreach(var match in Controls<T>(child))yield return match;
+  }
+ }
+ Cache EmptyCache(bool corrupt){
+  string previous=Cache.Root;
+  try{
+   Cache.Root=Path.Combine(profileFolder,corrupt?"corrupt":"empty");
+   var dir=Directory.CreateDirectory(Path.Combine(Cache.Root,"Server","Folder"));
+   File.WriteAllText(Path.Combine(dir.FullName,"account.json"),corrupt?"{":@"{""SchemaVersion"":4,""Server"":""Server""}");
+   return new Cache();
+  }finally{Cache.Root=previous;}
+ }
+ void CheckReliability(string root){
+  string file=Path.Combine(root,"catalog.json");
+  string invalid=Path.Combine(root,"incomplete.json");
+  var entry=new QuestCatalog.Entry{Name="Ring",Source="Quest",Quest="Quest",Kind="Ring",ML=0};
+  var catalog=new QuestCatalog{Version=1,Items=new List<QuestCatalog.Entry>{entry}};
+  catalog.Save(invalid);
+  Check(QuestCatalog.Read(invalid).Items.Single().ML==0,"Explicit zero ML remains valid");
+  File.WriteAllText(invalid,@"{""Version"":1,""Items"":[{""Name"":""Ring"",""Source"":""Quest"",""Quest"":""Quest"",""Kind"":""Ring""}]}");
+  bool rejected=false;
+  try{QuestCatalog.Read(invalid);}catch(InvalidDataException){rejected=true;}
+  Check(rejected,"Catalog with missing ML is rejected");
+  Load(new Cache(),invalid);
+  Check(db.Rows.Count==6&&localCatalog==null&&drops.Count==0&&db.Notes.Any(n=>n.Contains("catalog")),
+   "Invalid optional catalog leaves inventory usable");
+
+  var original=inventoryState;
+  bool unreadable=false;
+  try{Load(EmptyCache(true),file);}catch(InvalidDataException){unreadable=true;}
+  Check(unreadable&&inventoryState==original&&db.Rows.Count==6,"Unreadable cache cannot replace good inventory with empty results");
+  Load(EmptyCache(false),file);
+  Check(db.Rows.Count==0&&grid.Items.Count==0,"Valid empty snapshot clears old inventory");
+  Load(new Cache(),file);
+  original=inventoryState;
+  var broken=new Cache();broken.Rows.Add(null);
+  bool failed=false;
+  try{Load(broken,file);}catch(NullReferenceException){failed=true;}
+  Check(failed&&inventoryState==original&&!busy,"Preparation failure preserves active state");
+  var overrides=Path.Combine(root,"effect-overrides.json");
+  File.WriteAllText(overrides,@"[{""Name"":""Strength"",""Alias"":""Wisdom""}]");
+  reloadCoverage=()=>{reloadCoverage=null;throw new IOException("Simulated presentation failure");};
+  failed=false;
+  try{Load(new Cache(),file);}catch(IOException){failed=true;}
+  Check(failed&&inventoryState==original&&!busy&&!adjusting&&EffectCatalog.Canonical("Strength")=="Strength"&&
+   grid.Items.Cast<Item>().All(x=>db.Rows.Contains(x)),"Presentation failure restores inventory, aliases and filters");
+  Load(new Cache(),file);
+  Check(inventoryState!=original&&EffectCatalog.Canonical("Strength")=="Wisdom"&&drops.Count==1,
+   "Successful retry publishes new data and aliases together");
+  refreshing=true;
+  Check(Refresh().IsCompleted&&w.IsEnabled,"Concurrent refresh is ignored");
+  refreshing=false;
+
+  var legacy=new Query{World="Test \u00b7 2",Root=Rule.Group(false,Rule.Group(true,Rule.Make("Server / account","Test / 2")))};
+  var examples=new Dictionary<string,object>{{"Old",legacy},{"Bad",null},{"Missing",new{}},
+   {"Broken tree",new Query{Root=Rule.Group(false,new Rule[]{null})}},
+   {"Bad rank",new Query{Root=Rule.Group(false,Rule.Make("Effect","Strength","above","oops"))}},
+   {"Absent item",new Query{Root=Rule.Group(false,Rule.Make("Item name","Not cached"))}}};
+  var text=serializer.Serialize(examples);
+  File.WriteAllText(QueriesFile,text);
+  string warning=ReadQueries();
+  Check(blocked&&saved.Count==2&&saved.ContainsKey("Absent item")&&saved.ContainsKey("Old")&&warning.Contains("Bad rank"),
+   "Invalid queries isolated, uncached rule values retained");
+  bool protectedFile=false;
+  try{Store("Old",null);}catch(IOException){protectedFile=true;}
+  Check(protectedFile&&File.ReadAllText(QueriesFile)==text,"Mixed query file protected against edits");
+  File.WriteAllText(QueriesFile,"{");
+  Check(ReadQueries()!=null&&blocked&&File.ReadAllText(QueriesFile)=="{","Unreadable queries protected");
+  File.WriteAllText(QueriesFile,serializer.Serialize(new Dictionary<string,Query>{{"Old",legacy}}));
+  Check(ReadQueries()==null&&!blocked&&PrepareQuery("Old",m=>false)==null,"Declining legacy match cancels load");
+  int prompts=0;
+  var confirmed=PrepareQuery("Old",m=>{prompts++;return true;});
+  Check(prompts==1&&confirmed.AccountKey==db.Accounts["Test / 2"]&&saved["Old"].AccountKey==null&&
+   confirmed.Root.AccountRules().Single().AccountKey==confirmed.AccountKey,"Confirm once per account without changing saved query");
+  Store("Old",confirmed);
+  Check(ReadQueries()==null&&PrepareQuery("Old",m=>false)!=null,"Saved confirmation survives reload");
+  Rule NestedAccount()=>query.Root.Children.Single().Children.Single();
+  ComboBox OperatorBox()=>Controls<ComboBox>(last[NestedAccount()]).Single(b=>b.Items.Contains("is present"));
+  ComboBox AccountBox()=>Controls<ComboBox>(last[NestedAccount()]).Single(b=>b.IsEditable);
+  foreach(var presence in new[]{"is present","is missing"}){
+   var dormant=Copy(legacy);dormant.World=null;
+   dormant.Root.Children.Single().Children.Single().Op=presence;
+   Store("Dormant",dormant);
+   Check(ReadQueries()==null,"Read nested "+presence+" account query");
+   Apply(PrepareQuery("Dormant",m=>throw new Exception("Presence needs no confirmation")),"Dormant");
+   OperatorBox().SelectedItem=presence=="is present"?"is":"is not";
+   Check(string.IsNullOrEmpty(AccountBox().Text)&&!query.Root.Valid(lists)&&grid.Items.Count==0&&
+    saved["Dormant"].Root.Children.Single().Children.Single().Value=="Test / 2",
+    "Editing "+presence+" requires a fresh account selection and leaves the saved number alone");
+   var choice=AccountBox();choice.ApplyTemplate();choice.SelectedItem="Test / 2";
+   Check(NestedAccount().AccountKey==confirmed.AccountKey&&grid.Items.Count==(presence=="is present"?1:5),
+    "Explicit selection after "+presence+" captures the account and filters the grid");
+   Store("Dormant",query);
+   Check(ReadQueries()==null&&PrepareQuery("Dormant",m=>false).Root.AccountRules().Single().AccountKey==confirmed.AccountKey,
+    "Reselected account survives save and reload after "+presence);
+  }
+  var beforeReorder=db;
+  var nestedOnly=Copy(confirmed);nestedOnly.World=null;nestedOnly.AccountKey=null;
+  Apply(nestedOnly,null);
+  OperatorBox().SelectedItem="is missing";
+  Store("Hidden account",query);
+  var dir=Directory.CreateDirectory(Path.Combine(Cache.Root,"Test","0"));
+  File.WriteAllText(Path.Combine(dir.FullName,"account.json"),@"{""SchemaVersion"":4,""Server"":""Test""}");
+  Load(new Cache(),file);
+  OperatorBox().SelectedItem="is";
+  Check(AccountBox().Text=="Test / 3"&&grid.Items.Count==1&&((Item)grid.Items[0]).AccountKey==confirmed.AccountKey,
+   "Reactivated account rule displays the same renumbered account it matches");
+  Check(ReadQueries()==null,"Read saved presence rule after renumbering");
+  Apply(PrepareQuery("Hidden account",m=>false),null);
+  OperatorBox().SelectedItem="is not";
+  Check(AccountBox().Text=="Test / 3"&&grid.Items.Count==5&&grid.Items.Cast<Item>().All(x=>x.AccountKey!=confirmed.AccountKey),
+   "Reloaded account exclusion follows the confirmed account");
+  Load(beforeReorder,file);
+  Apply(confirmed,"Old");
+  Load(new Cache(),file);
+  Check(query.World=="Test / 3"&&query.Root.AccountRules().Single().Value=="Test / 3"&&
+   db.Rows.Single(query.Accept).AccountKey==confirmed.AccountKey&&grid.Items.Count==1,
+   "Active scope and nested rule follow the account after ordinal changes");
+  var restored=PrepareQuery("Old",m=>false);
+  Check(restored.World=="Test / 3"&&db.Rows.Single(restored.Accept).World=="Test / 3","Saved scope follows reordered account");
+  var missing=new Cache();missing.Accounts.Remove("Test / 3");missing.Rows.RemoveAll(x=>x.World=="Test / 3");
+  Load(missing,file);
+  Check(query.World.EndsWith(MissingAccount)&&!db.Rows.Any(query.InScope)&&grid.Items.Count==0,
+   "Missing account cannot fall through to reused number");
+  OperatorBox().SelectedItem="is present";
+  OperatorBox().SelectedItem="is";
+  Check(AccountBox().Text=="Test / 3"+MissingAccount&&NestedAccount().AccountKey==confirmed.AccountKey&&
+   !query.Root.Valid(lists)&&grid.Items.Count==0,"Reactivated missing account stays unavailable");
+  Load(new Cache(),file);
+  Check(query.World=="Test / 3"&&grid.Items.Count==1&&AccountBox().Text=="Test / 3","Returning account reconnects");
+  Apply(new Query(),null);
+  Box("World").SelectedItem="Test / 2";
+  Check(query.AccountKey==db.Accounts["Test / 2"],"New dropdown selection captures stable identity");
+  Box("World").SelectedIndex=0;
+  Check(query.AccountKey==null,"All accounts clears identity");
+
+  Check(ReadLayout()==Right&&!protectLayout,"Missing layout uses default");
+  SaveLayout(Left);SaveLayout(Right);
+  Check(ReadLayout()==Right&&Directory.GetFiles(root,"layout.txt*.tmp").Length==0,"Layout replace leaves no temporary file");
+  using(File.Open(LayoutPath,FileMode.Open,FileAccess.ReadWrite,FileShare.None)){
+   Check(ReadLayout()==Right&&protectLayout,"Locked layout uses fallback and blocks writes");
+  }
+  protectLayout=false;
+  File.WriteAllText(LayoutPath,"unknown layout");
+  Check(ReadLayout()==Right&&protectLayout,"Unrecognized layout is protected");
+  Box("LayoutMode").SelectedItem=Left;
+  Check(File.ReadAllText(LayoutPath)=="unknown layout","Layout changes preserve unreadable file");
+  foreach(var theme in new[]{"Dark","Light"}){
+   prefs.Appearance=theme;Appearance();
+   foreach(var c in switches.Values)c.IsChecked=true;
+   RememberCategories();
+   OpenSettings();
+   var settings=active;
+   if(theme=="Light"){
+    settings.Float.ShowActivated=false;settings.Float.ShowInTaskbar=false;settings.Float.Opacity=0;
+    settings.Float.Width=650;Detach(settings);settings.Float.UpdateLayout();
+   }else w.UpdateLayout();
+   CheckBox Category(Exclusion key)=>Controls<CheckBox>(settingsPage).Single(c=>Equals(c.Content,labels[key]));
+   Category(Exclusion.Gem).IsChecked=false;
+   switches[Exclusion.Augment].IsChecked=false;
+   RememberCategories();
+   Check(Category(Exclusion.Augment).IsChecked==false&&Category(Exclusion.Gem).IsChecked==false,
+    theme+" settings merge dropdown and pending edits");
+   Controls<Button>(settingsPage).Single(b=>Equals(b.Content,"Save settings")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   var stored=serializer.Deserialize<Preferences>(File.ReadAllText(SettingsPath));
+   Check(stored.VisibleCategories.Contains("Augment")&&stored.VisibleCategories.Contains("Gem")&&syncCategories==null,
+    theme+" settings persist both changes and unsubscribe");
+  }
+ }
+ void CheckComparisons(Cache cache,string root){
+  string file=Path.Combine(root,"catalog.json");
+  new QuestCatalog{Version=1,Items=new List<QuestCatalog.Entry>{
+   new QuestCatalog.Entry{Name="Ring",ML=5,Source="Quest",Quest="Quest",Kind="Ring"}
+  }}.Save(file);
+  Load(cache,file);
+  grid.SelectedItem=cache.Rows.First(x=>x.Name=="Ring");Compare();
+  var pane=active;
+  var host=(DockPanel)pane.Content;
+  var table=host.Children.OfType<DataGrid>().Single();
+  bool Account(DataGrid g)=>g.Columns.OfType<DataGridTextColumn>().Any(c=>
+   (string)c.Header=="Server / account"&&((Binding)c.Binding).Path.Path=="World"&&c.Visibility==Visibility.Visible);
+  Check(Account(table)&&table.Items.Count==2,"Copy comparison shows account and both records");
+  table.SelectedItem=cache.Rows.First(x=>x.World=="Test / 1"&&x.Name=="Ring");
+  var fresh=new Cache();
+  fresh.Rows.RemoveAll(x=>x.World=="Test / 2");
+  Load(fresh,file);
+  Check(table.Items.Count==1&&fresh.Rows.Contains(table.SelectedItem as Item),"Docked refresh retains unique selection");
+  OpenPane("quest",LootWindow);
+  var questPane=active;
+  var body=(DockPanel)((Border)questPane.Content).Child;
+  var owned=body.Children.OfType<Grid>().Single().Children.OfType<DockPanel>().Single().Children.OfType<DataGrid>().Single();
+  var picker=body.Children.OfType<WrapPanel>().Single().Children.OfType<EffectPicker>().Last();
+  picker.Choices.ItemsSource=new[]{"Quest"};picker.Choices.SelectedIndex=0;picker.Commit();
+  Check(Account(owned)&&owned.Items.Count==1,"Quest owned copies include account");
+  Load(new Cache(),file);
+  Check(owned.Items.Cast<Item>().Select(x=>x.World).Distinct().Count()==2,"Quest refresh lists both accounts");
+  var before=table.ItemsSource;
+  library.Build(db.Rows,localCatalog);
+  ReloadComparisons();
+  Check(table.ItemsSource!=before&&table.Items.Count==2&&owned.Items.Count==2,"Effect rebuild rebinds both comparison tables");
+  foreach(var p in new[]{pane,questPane}){
+   SelectPane(p);
+   var g=p==pane?table:owned;
+   p.Float.Opacity=0;p.Float.ShowActivated=false;p.Float.ShowInTaskbar=false;
+   p.Float.Width=p==pane?650:800;
+   foreach(var modeName in new[]{"Dark","Light"}){
+    prefs.Appearance=modeName;Appearance();w.UpdateLayout();
+    Check(g.ActualHeight>50&&g.ActualWidth>300&&g.ActualWidth<=900,p.Key+" "+modeName+" narrow dock");
+    Detach(p);p.Float.UpdateLayout();
+    Check(g.ActualHeight>50&&g.ActualWidth>300&&g.ActualWidth<=p.Float.Width,p.Key+" "+modeName+" pop-out");
+    if(p==questPane){
+     Load(fresh,file);
+     Check(owned.Items.Count==1&&((Item)owned.Items[0]).World=="Test / 1","Detached quest refresh updates account rows");
+    }
+    if(p==pane){
+     var empty=EmptyCache(false);Load(empty,file);
+     Check(table.Items.Count==0&&host.Children.OfType<TextBlock>().Any(t=>t.Text=="No cached match"),"Removed copies clear detached table and summary");
+     Load(new Cache(),file);
+     Check(table.Items.Count==2,"Detached comparison repopulates");
+    }
+    DockPane(p);
+   }
+   p.Float.Close();
+  }
+  Check(reloadCopies==null&&reloadQuest==null,"Closed panes unsubscribe");
+ }
+}

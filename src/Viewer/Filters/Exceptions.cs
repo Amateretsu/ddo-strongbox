@@ -15,27 +15,27 @@ partial class View {
   public bool Matches(Item x)=>Fields.Equal(Name,x.Name)&&ML==x.MinimumLevel;
  }
  List<ExceptionKey> exceptions=new List<ExceptionKey>();
- string ExceptionsFile=>Path.Combine(Path.GetDirectoryName(path),"always-show.json");
+ string ExceptionsFile=>Path.Combine(profileFolder,"always-show.json");
  bool exceptionError;
  void ReadExceptions(){
   try{
-   exceptions=File.Exists(ExceptionsFile)?serializer.Deserialize<List<ExceptionKey>>(File.ReadAllText(ExceptionsFile)):new List<ExceptionKey>();
+   exceptions=LocalFiles.ReadOptionalJson<List<ExceptionKey>>(ExceptionsFile)??new List<ExceptionKey>();
    if(exceptions==null||exceptions.Any(k=>k==null||string.IsNullOrEmpty(k.Name)))throw new InvalidDataException("Missing item name");
   }catch(Exception error){
    exceptions=new List<ExceptionKey>();exceptionError=true;
    MessageBox.Show(w,"Could not read Always Show exceptions. Your file will stay unchanged.\n"+error.Message,"DDO Strongbox");
   }
  }
- bool Exempt(Item x)=>exceptions.Any(k=>k.Matches(x));
+ bool Exempt(Item x){
+  foreach(var key in exceptions)if(key.Matches(x))return true;
+  return false;
+ }
  bool ChangeException(ExceptionKey key,bool add){
   try{
    if(exceptionError)throw new IOException("Check "+ExceptionsFile+" before editing exceptions.");
    var next=exceptions.Where(k=>!Fields.Equal(k.Name,key.Name)||k.ML!=key.ML).ToList();
    if(add)next.Add(key);
-   Directory.CreateDirectory(Path.GetDirectoryName(ExceptionsFile));
-   var temp=ExceptionsFile+"."+Guid.NewGuid()+".tmp";
-   File.WriteAllText(temp,serializer.Serialize(next));
-   if(File.Exists(ExceptionsFile))File.Replace(temp,ExceptionsFile,null);else File.Move(temp,ExceptionsFile);
+   LocalFiles.WriteJson(ExceptionsFile,next);
    exceptions=next;
    ExclusionCounts(db.Rows);Filter();reloadExceptions?.Invoke();
    return true;

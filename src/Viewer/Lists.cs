@@ -10,6 +10,15 @@ using System.Windows.Media;
 using System.Globalization;
 
 partial class View {
+ DataGrid Table(params string[] columns){
+  var g=new DataGrid{IsReadOnly=true,AutoGenerateColumns=false,CanUserAddRows=false,SelectionMode=DataGridSelectionMode.Single,HeadersVisibility=DataGridHeadersVisibility.Column,RowHeight=35,GridLinesVisibility=DataGridGridLinesVisibility.None,Background=Theme.Brush("Card"),AlternatingRowBackground=Theme.Brush("Panel"),BorderThickness=new Thickness(0)};
+  foreach(string spec in columns){
+   var c=spec.Split('|');
+   g.Columns.Add(new DataGridTextColumn{Header=c[0],Binding=new System.Windows.Data.Binding(c[1]),Width=new DataGridLength(double.Parse(c[2]))});
+  }
+  StyleLists(g);return g;
+ }
+
  static Brush tagBackground=>Theme.Brush("Tag");
  static Brush tagText=>Theme.Brush("Accent");
  static Brush lightRule=>Theme.Brush("Edge");
@@ -74,7 +83,7 @@ partial class View {
    var separator=key=="Slot"||key=="Mythic"?", ":key=="Summary"?"   /   ":key=="Set"||key.EndsWith("Place")?"  /  ":" / ";
    var parts=text.Split(new[]{separator},StringSplitOptions.RemoveEmptyEntries);
    var strip=new StackPanel{Orientation=Orientation.Horizontal,ToolTip=string.Join("\n",parts)};
-   if(row!=null)strip.ToolTip=row.RankTip;
+   if(row!=null)strip.ToolTip=RankTip(row);
    foreach(var part in parts)strip.Children.Add(Tag(part,false));
    return strip;
   }

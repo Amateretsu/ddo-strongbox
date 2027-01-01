@@ -62,8 +62,22 @@ public class Bonus {
   if(n=="Globe of True Imperial Blood")b.Value=1;
   b.Label=n;return b;
  }
- public static IEnumerable<Bonus> Parse(string name,bool socket,Item x){
-  var b=Read(name,socket);
+ // Repeated labels are common across copies. Keep templates local to one read,
+ // separate socket parsing, and never share mutable ranks between items.
+ internal sealed class Parser {
+  readonly Dictionary<string,Bonus> gear=new Dictionary<string,Bonus>();
+  readonly Dictionary<string,Bonus> gems=new Dictionary<string,Bonus>();
+  internal Bonus ParseLabel(string name,bool socket){
+   var cache=socket?gems:gear;
+   if(!cache.TryGetValue(name,out var template)){
+    template=Read(name,socket);
+    cache.Add(name,template);
+   }
+   return (Bonus)template.MemberwiseClone();
+  }
+ }
+ internal static IEnumerable<Bonus> Parse(string name,bool socket,Item x,Parser parser=null){
+  var b=parser==null?Read(name,socket):parser.ParseLabel(name,socket);
   bool rounded=b.Label=="Well Rounded"&&b.Type=="Profane";
   if(rounded&&!b.Value.HasValue&&well.TryGetValue(x.MinimumLevel+":"+x.Name,out int rank))b.Value=rank;
   yield return b;

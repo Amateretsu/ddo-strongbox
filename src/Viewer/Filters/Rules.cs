@@ -18,7 +18,7 @@ public class Fields {
    case "Tab":return new[]{x.TabName};
    case "Bag":return new[]{x.BagName};
    case "Set bonus":return x.Sets;
-   case "Reaper bonus":return x.Names.Where(n=>Regex.IsMatch(n,@"^Reaper(?: \w+)? Enchantment(?:: .+)?$"));
+   case "Reaper bonus":return x.Names.Where(Item.IsReaper);
    case "Equipment slot":return x.EquipsTo;
    case "Item type":return new[]{x.ItemType,x.ItemSubType};
    case "Item name":return new[]{x.Name};
@@ -45,11 +45,12 @@ public class Fields {
 
 public class Query {
  public string World {get;set;}
+ public string AccountKey {get;set;}
  public string Owner {get;set;}
  public string Place {get;set;}
  public bool Gems {get;set;}=true;
  public Rule Root {get;set;}=Rule.Group(false);
- public bool InScope(Item x)=> (World==null||World==x.World)&&(Owner==null||Owner==x.Owner)&&(Place==null||Place==x.Location);
+ public bool InScope(Item x)=> (AccountKey!=null?AccountKey==x.AccountKey:World==null||World==x.World)&&(Owner==null||Owner==x.Owner)&&(Place==null||Place==x.Location);
  public bool Accept(Item x)=>InScope(x)&&Root.Accept(x,Gems);
 }
 public class Rule {
@@ -59,6 +60,20 @@ public class Rule {
  public string Op {get;set;}
  public string Value {get;set;}
  public string BonusType {get;set;}
+ public string AccountKey {get;set;}
+ public IEnumerable<Rule> AccountRules(){
+  if(Children==null){
+   if(Field=="Server / account")yield return this;
+  }else foreach(var child in Children)foreach(var r in child.AccountRules())yield return r;
+ }
+ public bool WellFormed(){
+  if(Children!=null)return Field==null&&Children.All(c=>c!=null&&c.WellFormed());
+  if(!Fields.Names.Contains(Field)||!Ops().Contains(Op)||Effect&&!Bonus.Types.Contains(BonusType))return false;
+  if(NoValue)return true;
+  if(string.IsNullOrWhiteSpace(Value))return false;
+  if(Numeric)return int.TryParse(Value,out int n)&&n>=0;
+  return !NeedsRank||int.TryParse(Amount,out int a)&&a>=0;
+ }
  public void Upgrade(){
   if(Children!=null){foreach(var c in Children)c.Upgrade();return;}
   if(Field=="Equipment slot"&&Fields.Equal(Value,"Armor"))Value="Chest";
@@ -86,7 +101,13 @@ public class Rule {
   if(Numeric)return comparison.Concat(new[]{"is not"}).Concat(presence).ToArray();
   return new[]{"is","is not"}.Concat(presence).ToArray();
  }
- [ScriptIgnore] public bool Active=>Children==null||Children.Any(c=>c.Active);
+ [ScriptIgnore] public bool Active{
+  get{
+   if(Children==null)return true;
+   foreach(var child in Children)if(child.Active)return true;
+   return false;
+  }
+ }
  public bool Valid(Dictionary<string,string[]> lists){
   if(Children!=null)return Children.All(c=>c.Valid(lists));
   if(!Fields.Names.Contains(Field)||!Ops().Contains(Op))return false;
@@ -100,6 +121,10 @@ public class Rule {
   if(Children==null){if(Effect&&Op!="absent")yield return this;yield break;}
   foreach(var c in Children)foreach(var e in c.PositiveEffects())yield return e;
  }
+ bool MatchesAny(Bonus[] bonuses){
+  foreach(var b in bonuses)if(Match(b))return true;
+  return false;
+ }
  public bool Accept(Item x,bool gems){
   if(Children!=null){
    bool anyActive=false;
@@ -112,7 +137,7 @@ public class Rule {
   }
   if(Effect){
 
-   bool found=x.Built.Any(Match)||(gems&&x.Slotted.Any(Match));
+   bool found=MatchesAny(x.Built)||(gems&&MatchesAny(x.Slotted));
    return Op=="absent"?!found:found;
   }
   if(Numeric){
@@ -129,7 +154,7 @@ public class Rule {
   var values=Fields.Values(x,Field).Where(s=>!string.IsNullOrEmpty(s));
   if(NoValue)return values.Any()==(Op=="is present");
   if(Field=="Expansion / pack"&&!values.Any())return false;
-  bool match=values.Any(s=>Fields.Equal(s,Value));
+  bool match=Field=="Server / account"&&AccountKey!=null?AccountKey==x.AccountKey:values.Any(s=>Fields.Equal(s,Value));
   return Op=="is not"?!match:match;
  }
 }

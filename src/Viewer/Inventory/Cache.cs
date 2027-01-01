@@ -39,7 +39,9 @@ public class Socket {
 }
 public class Item {
  public int? SortRank {get;set;}
- internal string RankTip;
+ internal string SearchName;
+ internal Bonus RankMatch;
+ internal List<Bonus> RankTies;
  public string RankDisplay {get;set;}
  public string Description {get;set;}
  public int? RechargesPerDay {get;set;}
@@ -69,6 +71,7 @@ public class Item {
  public string Owner {get;set;}
  public string Location {get;set;}
  public string World {get;set;}
+ internal string AccountKey;
  public string[] Sets {get;set;}
  public string[] Names {get;set;}
  public string[] Gems {get;set;}
@@ -82,10 +85,12 @@ public class Item {
  public string Slot => string.Join(", ",EquipsTo);
  public string Set => string.Join("  /  ",Sets);
  public string Mythic => string.Join(", ",Boosts.Select(n=>"+"+n));
- public string Reaper => string.Join(" / ",Names.Where(n=>Regex.IsMatch(n,@"^Reaper(?: \w+)? Enchantment(?:: .+)?$")));
+ internal static bool IsReaper(string name)=>name.StartsWith("Reaper ",StringComparison.Ordinal)&&Regex.IsMatch(name,@"^Reaper(?: \w+)? Enchantment(?:: .+)?$");
+ public string Reaper {get;private set;}
+ internal string ReaperKey {get;private set;}
  public string Place => string.Join("  /  ",new[]{Location,TabName,BagName}.Where(s=>!string.IsNullOrEmpty(s)));
  public string Summary => string.Join("   /   ", (Built??Array.Empty<Bonus>()).Where(b=>b.V2).Select(b=>b.Display).Concat(Names));
- public void Prepare(string world,string owner,string location){
+ internal void Prepare(string world,string owner,string location,Bonus.Parser bonuses=null){
    World=world; Owner=owner; Location=location;
    EquipsTo=(EquipsTo??new string[0]).Select(slot=>Fields.Equal(slot,"Armor")?"Chest":slot).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
    SetBonus1Name=GameText.Label(SetBonus1Name);SetBonus2Name=GameText.Label(SetBonus2Name);
@@ -96,24 +101,27 @@ public class Item {
    if(Clicky!=null)Clicky.SpellName=GameText.Label(Clicky.SpellName);
    Sets=new[]{SetBonus1Name,SetBonus2Name}.Where(n=>!string.IsNullOrWhiteSpace(n)).ToArray();
    Names=(Effects??new List<Effect>()).Select(e=>e.Name).Where(n=>!string.IsNullOrEmpty(n)).ToArray();
+   var reaper=Names.Where(IsReaper).ToArray();
+   Reaper=string.Join(" / ",reaper);
+   ReaperKey=string.Join("\n",reaper.OrderBy(n=>n,StringComparer.Ordinal));
    Category=InventoryCategories.Classify(this);
-   Built=Names.SelectMany(n=>Bonus.Parse(n,false,this)).ToArray();
+   Built=Names.SelectMany(n=>Bonus.Parse(n,false,this,bonuses)).ToArray();
    AugmentSlots=AugmentSlots??new List<Socket>();
    Gems=AugmentSlots.Where(s=>s.Effect!=null).SelectMany(s=>new[]{s.Effect}.Concat(s.Effect.SubEffects??new List<Effect>())).Select(e=>e.Name).Where(n=>!string.IsNullOrEmpty(n)).ToArray();
-   Slotted=Gems.SelectMany(n=>Bonus.Parse(n,true,this)).ToArray();
-   Boosts=Names.Select(n=>Regex.Match(n,@"^Mythic .+ Boost \+([1-4])$")).Where(m=>m.Success).Select(m=>int.Parse(m.Groups[1].Value)).ToArray();
+   Slotted=Gems.SelectMany(n=>Bonus.Parse(n,true,this,bonuses)).ToArray();
+   Boosts=Names.Where(n=>n.StartsWith("Mythic ",StringComparison.Ordinal)).Select(n=>Regex.Match(n,@"^Mythic .+ Boost \+([1-4])$")).Where(m=>m.Success).Select(m=>int.Parse(m.Groups[1].Value)).ToArray();
  }
 
 }
 public class Bank {
- public Dictionary<string,Item> Items {get;set;}
+ public Dictionary<string,object> Items {get;set;}
  public int? LastReportedTotalItems {get;set;}
 }
 public class Snapshot {
  public string Name {get;set;}
  public string Server {get;set;}
  public int SchemaVersion {get;set;}
- public List<Item> Inventory {get;set;}
+ public List<object> Inventory {get;set;}
  public Bank PersonalBank {get;set;}
  public Bank ReincarnationBank {get;set;}
  public Bank SharedBank {get;set;}
@@ -123,17 +131,50 @@ class Cache {
  public List<Item> Rows=new List<Item>();
  public List<string> Notes=new List<string>();
  public static string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),@"AppData\Local\DungeonHelperData\plugins\Trove");
- void AddBank(Bank bank,string owner,string location,string world){
-   if(bank==null)return;
-   var data=bank.Items??new Dictionary<string,Item>();
-   if(location!="Crafting storage"&&bank.LastReportedTotalItems.HasValue&&bank.LastReportedTotalItems!=data.Count)
-     Notes.Add($"{owner??world} / {location} has {data.Count} cached records and {bank.LastReportedTotalItems} last reported.");
-   foreach(var x in data.Values){
-     x.Prepare(world,owner,location); Rows.Add(x);
+ // Keep folder names out of profile files. The displayed ordinal is only a label.
+ internal readonly Dictionary<string,string> Accounts=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+ static string AccountKey(string server,string folder){
+  var identity=Path.GetFileName(server)+"\\"+Path.GetFileName(folder);
+  using(var sha=System.Security.Cryptography.SHA256.Create())
+   return BitConverter.ToString(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(identity.ToUpperInvariant()))).Replace("-","");
+ }
+ internal bool ReadErrors {get;private set;}
+ public int CharacterCount=>Rows.Where(x=>x.Owner!=null).Select(x=>new{x.World,x.Owner}).Distinct().Count();
+ Bonus.Parser bonuses=new Bonus.Parser();
+ readonly JavaScriptSerializer parser=new JavaScriptSerializer{MaxJsonLength=int.MaxValue};
+ // Convert records separately so a bad field cannot discard the rest of a snapshot.
+ void AddRecords(IEnumerable<object> records,string owner,string location,string world){
+   int skipped=0;
+   foreach(var record in records){
+    try{
+     if(!(record is IDictionary<string,object>)){skipped++;continue;}
+     var x=parser.ConvertToType<Item>(record);
+     if(string.IsNullOrWhiteSpace(x?.Name)||x.Effects?.Contains(null)==true||
+        x.AugmentSlots?.Any(a=>a==null||a.Effect?.SubEffects?.Contains(null)==true)==true){
+      skipped++;continue;
+     }
+     x.AccountKey=Accounts[world];
+     x.Prepare(world,owner,location??x.Container,bonuses);
+     Rows.Add(x);
+    }catch(Exception ex) when(ex is ArgumentException||ex is InvalidOperationException||
+      ex.GetBaseException() is FormatException||ex.GetBaseException() is OverflowException||ex is InvalidCastException){
+     skipped++;
+    }
+   }
+   if(skipped>0){
+    ReadErrors=true;
+    string noun=skipped==1?"record":"records";
+    Notes.Add($"{world} / {owner??"Shared"} / {location??"Inventory"} skipped {skipped} malformed item {noun}.");
    }
  }
+ void AddBank(Bank bank,string owner,string location,string world){
+   if(bank==null)return;
+   var data=bank.Items??new Dictionary<string,object>();
+   if(location!="Crafting storage"&&bank.LastReportedTotalItems.HasValue&&bank.LastReportedTotalItems!=data.Count)
+     Notes.Add($"{owner??world} / {location} has {data.Count} cached records and {bank.LastReportedTotalItems} last reported.");
+   AddRecords(data.Values,owner,location,world);
+ }
  public Cache(){
-   var parser=new JavaScriptSerializer{MaxJsonLength=int.MaxValue};
    if(!Directory.Exists(Root))throw new IOException("Trove folder missing at "+Root);
    foreach(string server in Directory.GetDirectories(Root)){
     int id=0;
@@ -141,6 +182,7 @@ class Cache {
      var files=Directory.GetFiles(folder,"*.json").Where(f=>Path.GetFileName(f)=="account.json"||f.EndsWith("-inventory.json")||f.EndsWith("-bank.json")).ToArray();
      if(files.Length==0)continue;
      id++;
+     var key=AccountKey(server,folder);
      var inv=new HashSet<string>();var banks=new HashSet<string>();
      if(!File.Exists(Path.Combine(folder,"account.json")))Notes.Add("Missing account file for "+Path.GetFileName(server));
      foreach(string f in files){
@@ -148,9 +190,11 @@ class Cache {
        var s=parser.Deserialize<Snapshot>(File.ReadAllText(f));
        if(s.SchemaVersion!=4)throw new IOException("Expected Trove schema 4.");
        var world=s.Server+" / "+id;
+       if(Accounts.TryGetValue(world,out var existing)&&existing!=key)throw new IOException("Conflicting account label.");
+       Accounts[world]=key;
        if(f.EndsWith("-inventory.json")){
         inv.Add(s.Name);
-        foreach(var x in s.Inventory){x.Prepare(world,s.Name,x.Container);Rows.Add(x);}
+        AddRecords(s.Inventory,s.Name,null,world);
        }else if(f.EndsWith("-bank.json")){
         banks.Add(s.Name);
         AddBank(s.PersonalBank,s.Name,"Personal bank",world);
@@ -159,12 +203,13 @@ class Cache {
         AddBank(s.SharedBank,null,"Shared bank",world);
         AddBank(s.CraftingBank,null,"Crafting storage",world);
        }
-      }catch(Exception ex){Notes.Add(Path.GetFileName(f)+" could not be fully read. "+ex.Message);}
+      }catch(Exception ex){ReadErrors=true;Notes.Add(Path.GetFileName(f)+" could not be fully read. "+ex.Message);}
      }
      foreach(var n in inv.Except(banks))Notes.Add(n+" has no bank file.");
      foreach(var n in banks.Except(inv))Notes.Add(n+" has no inventory file.");
     }
    }
+   bonuses=null;
    if(Rows.Count==0)Notes.Add("No saved items found in "+Root);
  }
 }

@@ -1,0 +1,268 @@
+// SPDX-License-Identifier: MPL-2.0
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Windows;
+
+partial class View {
+ static Item Gear(string name,int? ml,params string[] effects){
+  var item=new Item{Name=name,MinimumLevel=ml,Effects=effects.Select(n=>new Effect{Name=n}).ToList()};
+  item.Prepare("Server / 1","Tester","Inventory");
+  return item;
+ }
+ void CheckFeatures(string root){
+  Directory.CreateDirectory(root);
+  profileFolder=root;
+  Load(EmptyCache(false),Path.Combine(root,"optional.json"));
+  Apply(new Query(),null);
+  CheckRules();
+  CheckFiltering(root);
+  CheckViews();
+  CheckConversion(root);
+  CheckMappings(root);
+  CheckPerformancePaths(root);
+ }
+ void CheckPerformancePaths(string root){
+  var parser=new Bonus.Parser();
+  var known=Gear("Crown of Leaves",5,"Profane Well Rounded");
+  var unknown=Gear("Other",5,"Profane Well Rounded");
+  foreach(var item in new[]{known,unknown})item.Prepare("World","Tester","Inventory",parser);
+  Check(known.Built.All(b=>b.Value==1)&&unknown.Built.All(b=>b.Value==null),
+   "Cached bonus parsing keeps item-specific ranks separate");
+  Check(parser.ParseLabel("Diamond of Strength +2",false).Label=="Diamond of Strength"&&
+   parser.ParseLabel("Diamond of Strength +2",true).Label=="Strength","Socket and gear templates stay independent");
+  var worker=ReadInventory(Path.Combine(root,"catalog.json"),root).GetAwaiter().GetResult();
+  Check(worker.db!=db&&worker.drops.Count==5&&worker.ordered.Length==worker.db.Rows.Count,
+   "Background preparation leaves active snapshot untouched");
+  var fresh=EmptyCache(false);
+  var exact=Gear("Rider’s Ring",8,"Insightful Strength +4");
+  exact.AugmentSlots.Add(new Socket{Effect=new Effect{Name="Diamond of Strength +4"}});
+  exact.Prepare("Server / 1","Tester","Inventory");
+  var partial=Gear("A Rider’s Ring",3,"Strength +4");
+  var present=Gear("Ring",3,"Strength");
+  var absent=Gear("Band",3);
+  fresh.Rows.AddRange(new[]{partial,exact,present,absent});
+  Load(fresh,Path.Combine(root,"optional.json"));
+  Quick.Text="rider";
+  var previous=grid.ItemsSource;
+  Quick.Text="Rider's";
+  Check(grid.ItemsSource==previous&&grid.Items.Count==2,"Equivalent name searches reuse grid rows");
+  Quick.Text=" Rider's Ring ";
+  Check(grid.Items[0]==exact&&grid.Items[1]==partial,"Exact normalized name precedes partial matches");
+  SetSort("Strength","Any",true);
+  Check(grid.Items[0]==exact&&RankTip(exact).Contains("Socketed augment")&&RankTip(exact).Contains("Insightful"),
+   "Tied ranks preserve exact name order and both tooltip sources");
+  Quick.Clear();
+  Check(grid.Items[2]==present&&grid.Items[3]==absent&&RankTip(absent)==null,
+   "Unranked matches precede absent effects");
+  query.Gems=false;Filter();
+  Check(!RankTip(exact).Contains("Socketed augment")&&exact.RankTies==null,"Socket toggle clears stale rank ties");
+  SetSort(null,null,true);
+ }
+ void CheckRules(){
+  var strength=Bonus.Read("Insightful Strength +4");
+  Check(strength.Explicit&&strength.Type=="Insightful"&&strength.Label=="Strength"&&strength.Value==4,
+   "Explicit type and rank parsed separately");
+  var percent=Bonus.Read("Fortification +125%");
+  Check(percent.Label=="Fortification"&&percent.Value==125&&percent.Type=="Enhancement","Percentage preserves displayed rank");
+  var inline=Bonus.Read("Jump: +3 Exceptional Bonus");
+  Check(inline.Label=="Jump"&&inline.Value==3&&inline.Explicit&&inline.Type=="Exceptional","Inline bonus recognized");
+  Check(Bonus.Read("Unlisted Trait").Type=="Unknown","Unmapped effect stays unknown");
+  var item=Gear("Band",9,"Insightful Strength +4","Quality Strength +4","Dexterity +6");
+  item.Description="Wisdom +99";
+  item.AugmentSlots.Add(new Socket{Effect=new Effect{Name="Diamond of Constitution +5",
+   SubEffects=new List<Effect>{new Effect{Name="Quality Intelligence +1"}}}});
+  item.Prepare("Server / 1","Tester","Inventory");
+  Check(Nested().Accept(item,true)&&!Nested().Accept(Gear("Band",8,"Insightful Strength +4"),true),
+   "Nested Match any stays constrained by parent Match all");
+  Check(Nested().Accept(Gear("Band",9,"Insightful Dexterity +1"),true)&&!Nested().Accept(Gear("Band",9,"Dexterity +1"),true),
+   "Second branch accepts only the requested type");
+  Check(Rule.Make("Effect","Strength","at least","4","Quality").Accept(item,true)&&
+   !Rule.Make("Effect","Strength","above","4").Accept(item,true),"Inclusive and exclusive numeric thresholds");
+  Check(Rule.Make("Effect","Wisdom","absent").Accept(item,true),"Flavor text cannot satisfy an effect rule");
+  var gem=Rule.Make("Effect","Constitution","is","5");
+  Check(gem.Accept(item,true)&&!gem.Accept(item,false),"Socketed gem follows augment switch");
+  Check(Rule.Make("Effect","Intelligence",type:"Quality").Accept(item,true),"Structured augment subeffect searchable");
+  Check(Rule.Make("Effect","Constitution","absent").Accept(item,false)&&!Rule.Make("Effect","Constitution","absent").Accept(item,true),
+   "Absence respects socket scope");
+  var rounded=Gear("Sample",15,"Profane Well Rounded +2");
+  Check(rounded.Built.Count(b=>b.Type=="Profane"&&b.Value==2)==7&&Rule.Make("Effect","Charisma").Accept(rounded,true),
+   "All-ability effect includes six individual abilities");
+  Check(Gear("Sample",15,"Profane Well Rounded").Built.All(b=>!b.Value.HasValue),"No rank guessed from ML alone");
+  Check(!Rule.Make("Minimum level","5","below").Accept(Gear("Unknown",null),true),"Unknown level cannot pass numeric comparison");
+  Check(!Rule.Make("Expansion / pack","Pack","is not").Accept(item,true),"Unassigned pack excluded from negative pack comparison");
+  var old=Rule.Make("Equipment slot","Armor");old.Upgrade();
+  Check(old.Value=="Chest","Legacy Armor query upgrades to Chest");
+  var low=Gear("Low",9,"Strength +2");
+  var none=Gear("None",9);
+  sortEffect="Strength";sortBonus="Any";highFirst=true;
+  var rows=OrderResults(new List<Item>{none,low,item});
+  Check(rows.First()==item&&item.SortRank==4&&item.RankDisplay.Contains("Quality")&&item.RankDisplay.Contains("Insightful"),
+   "Highest rank displays all tied bonus types");
+  highFirst=false;
+  Check(OrderResults(rows).SequenceEqual(new[]{low,item,none}),"Ascending effect sort keeps absent effects last");
+  sortEffect=sortBonus=null;
+ }
+ void CheckFiltering(string root){
+  var gear=Gear("Vest",5);
+  gear.EquipsTo=new[]{"Armor"};
+  gear.AugmentSlots.Add(new Socket{Effect=new Effect{Name="Diamond of Strength +2"}});
+  gear.Prepare("Server / 1","Tester","Inventory");
+  var crafted=Gear("Craft",8,"Cannith Crafting - Prefix Slot");
+  crafted.ItemType="Armor";crafted.TreasureType="Random";crafted.EquipsTo=new[]{"Armor"};
+  crafted.Prepare("Server / 1","Tester","Inventory");
+  Check(crafted.Category==Exclusion.None&&crafted.Slot=="Chest","Crafted gear exempt from random loot exclusion");
+  var random=Gear("Random",5);random.ItemType="Armor";random.TreasureType="Random";
+  random.Prepare("Server / 1","Tester","Inventory");
+  Check(random.Category==Exclusion.Random,"Random unbound gear classified separately");
+  Item Loose(int ml){
+   var x=Gear("Stone",ml);x.ItemType="Augment";x.Prepare("Server / 1",null,"Shared bank");return x;
+  }
+  var cache=EmptyCache(false);
+  cache.Rows.AddRange(new[]{gear,crafted,random,Loose(5),Loose(5),Loose(8),Gear("Unknown",null)});
+  foreach(var pair in switches)pair.Value.IsChecked=pair.Key==Exclusion.Augment||pair.Key==Exclusion.Random;
+  Load(cache,Path.Combine(root,"optional.json"));
+  Check(grid.Items.Count==3&&hiddenRows.Count==4,"Hidden category counts and inventory agree");
+  var advanced=new Query{Root=Rule.Group(false,Rule.Make("Effect","Strength"))};
+  Apply(advanced,null);
+  Check(grid.Items.Count==1&&grid.Items[0]==gear,"Hiding loose augments preserves socketed gear matches");
+  quickCategories.Add(Exclusion.Augment);ChooseMode(true);
+  Check(grid.Items.Count==0&&hiddenRows.Count==3,"Explicit Quick type respects hidden categories");
+  var key=new ExceptionKey{Name="Stone",ML=5};
+  Check(ChangeException(key,true)&&grid.Items.Count==2&&hiddenRows.Count==1,"Always Show restores every exact copy only");
+  exceptions.Clear();ReadExceptions();
+  Check(Exempt(Loose(5))&&!Exempt(Loose(8))&&!Exempt(Gear("Other",5)),"Persisted exception covers future copies by name and level");
+  Quick.Text="Vest";
+  Check(grid.Items.Count==0,"Name search still narrows Always Show results");
+  Quick.Clear();
+  Check(ChangeException(key,false)&&grid.Items.Count==0,"Removing exception restores exclusion");
+  quickSlots.Add("Chest");minML.Value=5;maxML.Value=5;Filter();
+  Check(grid.Items.Count==1&&grid.Items[0]==gear&&hiddenRows.Count==2,"Quick slot and category union respects exact ML range");
+  ClearQuick();minML.Value=5;Filter();
+  Check(grid.Items.Count==2&&!grid.Items.Cast<Item>().Any(x=>x.MinimumLevel==null),"Restricted ML range excludes unknown levels");
+  ChooseMode(false);
+  Check(grid.Items.Count==1&&grid.Items[0]==gear,"Advanced query survives Quick mode");
+  ClearQuick();Apply(new Query(),null);
+ }
+ void CheckViews(){
+  var ml=grid.Columns.Single(c=>ColumnKey(c)=="MinimumLevel");
+  var owner=grid.Columns.Single(c=>ColumnKey(c)=="Owner");
+  ml.DisplayIndex=0;ml.Width=92;owner.Visibility=Visibility.Collapsed;
+  grid.Items.SortDescriptions.Add(new SortDescription("MinimumLevel",ListSortDirection.Descending));
+  Check(SaveView("Levels"),"Save column view");
+  ApplyView(original);ReadViews();
+  Check(ml.DisplayIndex==0&&ml.Width.Value==92&&owner.Visibility==Visibility.Collapsed,
+   "Column order, width and visibility survive disk round trip");
+  Check(grid.Items.SortDescriptions.Single().PropertyName=="MinimumLevel"&&ml.SortDirection==ListSortDirection.Descending,
+   "Saved column sort and direction restored");
+  SetSort("Strength","Any",false);
+  Check(SaveView("Ranked"),"Save effect view");
+  ApplyView(original);ReadViews();
+  Check(sortEffect=="Strength"&&sortBonus=="Any"&&rankColumn.Visibility==Visibility.Visible&&
+   rankColumn.SortDirection==ListSortDirection.Ascending,"Saved effect sort restores rank column and direction");
+  var legacy=views.Saved.First();
+  legacy.Columns.Insert(0,new ColumnState{Id="RemovedColumn",Width=50,Visible=true});
+  legacy.Sorts.Add(new SortDescription("RemovedColumn",ListSortDirection.Ascending));
+  ApplyView(legacy);
+  Check(ml.DisplayIndex==0&&grid.Items.SortDescriptions.Count==1&&rankColumn.Visibility==Visibility.Collapsed,
+   "Retired column and sort ignored in older view");
+  ApplyView(original);
+ }
+ static int ConvertFixture(string folder,string output){
+  var exe=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"DDO-Strongbox-Catalog-Converter.exe");
+  var start=new ProcessStartInfo(exe,$"--convert \"{folder}\" \"{output}\""){
+   UseShellExecute=false,CreateNoWindow=true,RedirectStandardError=true
+  };
+  using(var process=Process.Start(start)){
+   if(!process.WaitForExit(30000)){process.Kill();throw new TimeoutException("Converter timed out");}
+   return process.ExitCode;
+  }
+ }
+ void CheckConversion(string root){
+  string folder=Path.Combine(root,"Builder"),data=Path.Combine(folder,"DataFiles");
+  Directory.CreateDirectory(Path.Combine(data,"Items"));
+  var file=Path.Combine(data,"Items","gear.item");
+  var output=Path.Combine(root,"catalog.json");
+  File.WriteAllText(Path.Combine(data,"Quests.xml"),@"<Quests>
+   <Quest><Name>Vault</Name><AdventurePack>Short</AdventurePack></Quest>
+   <Quest><Name>Vault, Lower</Name><AdventurePack>Long</AdventurePack></Quest>
+   </Quests>");
+  File.WriteAllText(Path.Combine(data,"ItemBuffs.xml"),
+   "<Buffs><Buff><Type>SamplePower</Type><Effect><Bonus>Equipment</Bonus></Effect></Buff></Buffs>");
+  const string xml=@"<Items>
+   <Item><Name>Ring</Name><MinLevel>5</MinLevel><DropLocation>Vault, Lower, Chest</DropLocation>
+    <Buff><Type>SamplePower</Type><Value1>3</Value1></Buff>
+    <Buff><Type>AbilityBonus</Type><Item>Strength</Item><BonusType>Quality</BonusType><Value1>2</Value1></Buff>
+    <Buff><Type>Conditional</Type><Requirements/></Buff>
+    <Description1>Wisdom +99</Description1></Item>
+   <Item><Name>Ring</Name><MinLevel>8</MinLevel><DropLocation>Vault</DropLocation></Item>
+   <Item><Name>Belt</Name><MinLevel>1</MinLevel><DropLocation>Long, Vendor</DropLocation></Item>
+   <Item><Name>Boots</Name><MinLevel>0</MinLevel><DropLocation>Vaulted</DropLocation></Item>
+   <Item><Name>Unknown</Name><MinLevel>3</MinLevel></Item>
+   </Items>";
+  File.WriteAllText(file,xml);
+  Check(ConvertFixture(folder,output)==0&&File.ReadAllText(file)==xml,"Compiled converter accepts paths with spaces and preserves source");
+  var catalog=QuestCatalog.Read(output);
+  var first=catalog.Items.Single(x=>x.Name=="Ring"&&x.ML==5);
+  Check(catalog.Items.Count==5&&first.Quest=="Vault, Lower"&&first.Pack=="Long"&&!first.Other,
+   "Longest complete quest label wins and all records survive");
+  Check(catalog.Items.Any(x=>x.Name=="Belt"&&x.Other&&x.Pack=="Long")&&
+   catalog.Items.Any(x=>x.Name=="Boots"&&x.Other&&x.Pack==null)&&catalog.Items.Any(x=>x.Quest=="Unknown source"),
+   "Exact pack fallback, unmatched prefix and empty location kept distinct");
+  Check(first.Effects.Count==2&&first.Effects.Any(e=>e.FromDefinition&&e.Bonus=="Equipment")&&
+   first.Effects.Any(e=>!e.FromDefinition&&e.Bonus=="Quality"),"Definitions and explicit bonuses imported without conditional or description text");
+  var cache=EmptyCache(false);
+  Item exact=Gear("Ring",5,"Sample Power +3"),
+      variant=Gear("Ring",8),possible=Gear("Ring",null);
+  cache.Rows.AddRange(new[]{exact,variant,possible});
+  Load(cache,output);
+  var drop=drops.Single(d=>d.Name=="Ring"&&d.ML==5);
+  Check(drop.Exact.Single()==exact&&drop.Possible.Single()==possible&&possible.Packs.Count==0&&
+   exact.Packs.SetEquals(new[]{"Long"})&&variant.Packs.SetEquals(new[]{"Short"}),"Exact ML assigns packs while missing ML remains possible");
+  Check(exact.Built.Any(b=>b.Label=="Sample Power"&&b.Type=="Equipment"&&b.V2Type&&!b.V2),
+   "Unambiguous catalog evidence fills unknown type with provenance");
+  Check(exact.Built.Any(b=>b.Label=="Strength"&&b.Value==2&&b.V2)&&variant.Built.Length==0&&possible.Built.Length==0,
+   "Supplemental effects stay on exact name and ML");
+  var prior=File.ReadAllBytes(output);
+  File.WriteAllText(file,xml.Replace("<MinLevel>5</MinLevel>",""));
+  Check(ConvertFixture(folder,output)==1&&File.ReadAllBytes(output).SequenceEqual(prior),
+   "Invalid import preserves the previous catalog byte for byte");
+  Check(ConvertFixture(folder,Path.Combine(root,"wrong.txt"))==2,"Converter rejects invalid output extension");
+ }
+ void CheckMappings(string root){
+  var item=Gear("Test",1,"Custom Stat +4","Insightful Strength +3");
+  var items=new List<Item>{item};
+  var catalog=new EffectCatalog(root);
+  catalog.Change("Custom Stat","Strength","Quality");
+  catalog.Change("Strength",null,"Equipment");
+  catalog=new EffectCatalog(root);
+  catalog.Build(items,null);EffectCatalog.Activate(catalog);
+  var rule=Rule.Make("Effect","Custom Stat","is","4","Quality");
+  var savedRule=Copy(new Query{Root=Rule.Group(false,rule)});
+  Check(savedRule.Accept(item)&&item.Built.Any(b=>b.Label=="Strength"&&b.Type=="Quality"&&b.LocalDefault),
+   "Saved alias query follows canonical effect and persisted local type");
+  Check(item.Built.Any(b=>b.Type=="Insightful"&&b.Explicit)&&catalog.Records.Single(r=>r.Name=="Strength").Owned==1,
+   "Explicit type survives overrides and ownership counts copies once");
+  bool cycle=false;
+  try{catalog.Change("Strength","Custom Stat",null);}catch(InvalidDataException){cycle=true;}
+  Check(cycle&&new EffectCatalog(root).Error==null,"Circular alias rejected without damaging saved overrides");
+  catalog.Change("Custom Stat",null,null);
+  catalog.Build(items,null);EffectCatalog.Activate(catalog);
+  Check(item.Built.Any(b=>b.Label=="Custom Stat"&&b.Type=="Unknown")&&!savedRule.Accept(item),
+   "Reset mapping restores original structured data");
+  var data=new QuestCatalog{Items=new List<QuestCatalog.Entry>{
+   new QuestCatalog.Entry{Name="Test",ML=1,Effects=new List<QuestCatalog.Modifier>{
+    new QuestCatalog.Modifier{Key="CustomStat",Rank="4",Bonus="Quality"},
+    new QuestCatalog.Modifier{Key="CustomStat",Rank="4",Bonus="Equipment"}}},
+   new QuestCatalog.Entry{Name="Other",ML=2,Effects=new List<QuestCatalog.Modifier>{
+    new QuestCatalog.Modifier{Key="UnownedTrait",Rank="1",Bonus="Quality"}}}
+  }};
+  catalog.Build(items,data);
+  Check(item.Built.Single(b=>b.Label=="Custom Stat").Type=="Unknown","Conflicting catalog evidence stays unknown");
+  Check(catalog.Records.Any(r=>r.Name=="Unowned Trait"&&r.Owned==0)&&catalog.Names.Contains("Unowned Trait"),
+   "Catalog picker includes effects with no owned copies");
+ }
+}

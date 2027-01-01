@@ -20,13 +20,13 @@ partial class View {
   public string[] VisibleCategories {get;set;}=new string[0];
  }
  Preferences prefs=new Preferences();
- string SettingsPath=>Path.Combine(Path.GetDirectoryName(path),"settings.json");
+ string SettingsPath=>Path.Combine(profileFolder,"settings.json");
  bool unreadableSettings;
  void ReadPreferences(){
   try{
-   if(File.Exists(SettingsPath)){
-    var stored=serializer.Deserialize<Preferences>(File.ReadAllText(SettingsPath));
-    if(stored==null||stored.VisibleCategories==null)throw new InvalidDataException("Missing category preferences.");
+   var stored=LocalFiles.ReadOptionalJson<Preferences>(SettingsPath);
+   if(stored!=null){
+    if(stored.VisibleCategories==null)throw new InvalidDataException("Missing category preferences.");
     prefs=stored;
    }
   }catch(Exception error){
@@ -40,19 +40,18 @@ partial class View {
  bool SavePreferences(Preferences next,Window owner){
   try{
    if(unreadableSettings)throw new IOException("Check "+SettingsPath+" before saving.");
-   Directory.CreateDirectory(Path.GetDirectoryName(path));
-   string temp=SettingsPath+"."+Guid.NewGuid()+".tmp";
-   File.WriteAllText(temp,serializer.Serialize(next));
-   if(File.Exists(SettingsPath))File.Replace(temp,SettingsPath,null);else File.Move(temp,SettingsPath);
+   LocalFiles.WriteJson(SettingsPath,next);
    prefs=next;
    return true;
   }catch(Exception err){MessageBox.Show(owner,err.Message,"Could not save settings");return false;}
  }
 
+ Action syncCategories;
  void RememberCategories(){
   var next=serializer.Deserialize<Preferences>(serializer.Serialize(prefs));
   next.VisibleCategories=switches.Where(p=>p.Value.IsChecked!=true).Select(p=>p.Key.ToString()).ToArray();
   if(!unreadableSettings)SavePreferences(next,w);
+  syncCategories?.Invoke();
   Filter();
  }
  DockPanel settingsPage;
@@ -63,7 +62,7 @@ partial class View {
   var layout=new DockPanel{Background=Theme.Brush("Paper")};
   bool confirmed=false;
   void ClosePage(){confirmed=true;win.Close();}
-  win.Closed+=(s,e)=>{settingsPage=null;previewMode=previewHex=null;Appearance();};
+  win.Closed+=(s,e)=>{syncCategories=null;settingsPage=null;previewMode=previewHex=null;Appearance();};
   var title=new DockPanel{Background=Theme.Brush("Card")};
   var back=new Button{Content="←  Back to inventory"};
   back.Background=Theme.Brush("Panel");back.Foreground=Theme.Brush("Ink");
@@ -136,10 +135,21 @@ partial class View {
     LastView=viewChoice.SelectedIndex==0,ViewName=viewChoice.SelectedIndex>1?(string)viewChoice.SelectedItem:null,
     Collapse=collapse.IsChecked==true,Sockets=sockets.IsChecked==true,
     VisibleCategories=checks.Where(k=>k.Value.IsChecked!=true).Select(k=>k.Key.ToString()).ToArray()};
-  var initial=serializer.Serialize(Form());
+  // Merge dropdown edits into untouched controls, preserving pending edits in Settings.
+  var baseline=Form();
+  var lastHidden=Hidden();
+  syncCategories=()=>{
+   var now=Hidden();
+   foreach(var pair in checks){
+    bool was=lastHidden.Contains(pair.Key);
+    if(was!=now.Contains(pair.Key)&&pair.Value.IsChecked==was)pair.Value.IsChecked=!was;
+   }
+   lastHidden=now;
+   baseline.VisibleCategories=checks.Keys.Where(k=>!now.Contains(k)).Select(k=>k.ToString()).ToArray();
+  };
   win.Closing+=(s,e)=>{
    if(confirmed)return;
-   if(serializer.Serialize(Form())!=initial&&MessageBox.Show(Window.GetWindow(layout)??w,"Discard your unsaved settings?","Back to inventory",
+   if(serializer.Serialize(Form())!=serializer.Serialize(baseline)&&MessageBox.Show(Window.GetWindow(layout)??w,"Discard your unsaved settings?","Back to inventory",
     MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)e.Cancel=true;
   };
   back.Click+=(s,e)=>win.Close();
