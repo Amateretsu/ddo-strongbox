@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MPL-2.0
+[extend]
+useDefault = true
+
+# These 17 catalog effect identifiers are game data. Keep scanning every other value.
+[[rules]]
+id = "generic-api-key"
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^catalog/catalog\.json$''']
+regexTarget = "match"
+regexes = ['''^Key":"(ConstructBane[2-6]|Coruscating[2-7]|Electrifying[2-7])"$''']

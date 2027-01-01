@@ -1,0 +1,4 @@
+is_global = true
+dotnet_diagnostic.CA3075.severity = warning
+dotnet_diagnostic.CA5369.severity = warning
+dotnet_diagnostic.CA5359.severity = warning
