@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: MPL-2.0
 """Local-only control tests. The scanner positive fixture never enters the real Git history."""
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from collections import Counter
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,6 +15,17 @@ sys.path.insert(0, str(ROOT / "security"))
 
 
 class AnalysisTests(unittest.TestCase):
+    def test_missing_analyzer(self):
+        import analyze
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, WINDIR=d):
+            work = Path(d)
+            (work / "dist").mkdir()
+            (work / "dist/build-info.json").write_text(json.dumps({
+                "compiler": {"sdk": work.name}, "filesSHA256": {}, "frameworkSHA256": {}
+            }))
+            with self.assertRaisesRegex(ValueError, "SDK analyzer missing"):
+                analyze.compile_targets(work, work, None, work, candidate=True)
+
     def test_moves_duplicates_and_reintroduction(self):
         import analyze
         a = analyze.identity("viewer", "CA3075", "src/File.cs", "  doc.LoadXml(input);")
@@ -45,6 +58,14 @@ class AnalysisTests(unittest.TestCase):
 
 
 class SecretTests(unittest.TestCase):
+    def test_corrupt_archive(self):
+        import scan
+        archive = self.repo / "bad.zip"
+        archive.write_bytes(b"invalid")
+        with patch.dict(os.environ, STRONGBOX_GITLEAKS_ARCHIVE=str(archive)):
+            with self.assertRaisesRegex(ValueError, "package digest"):
+                scan.install(self.repo)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -92,3 +113,5 @@ class SecretTests(unittest.TestCase):
         clean = self.commit()
         self.scan(self.base, clean, 1)  # removed from tree but present in commit range
         self.scan("f" * 40, clean, 2)
+        (self.repo / ".git/shallow").write_text(self.base + "\n", newline="\n")
+        self.scan(self.base, clean, 2)

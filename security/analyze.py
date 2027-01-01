@@ -162,8 +162,11 @@ def analyze(base):
             with zipfile.ZipFile(archive) as source:
                 source.extractall(old)
             (old / "global.json").write_bytes(Path("global.json").read_bytes())
+            # Launch Windows PowerShell with its own module search path, even from pwsh.
+            environment = os.environ.copy()
+            environment.pop("PSMODULEPATH", None)
             subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "build.ps1"],
-                           cwd=old, check=True, capture_output=True, timeout=180)
+                           cwd=old, env=environment, check=True, capture_output=True, timeout=180)
             before = compile_targets(old, work, config, sdk, candidate=False)
         after = compile_targets(root, work, config, sdk, candidate=True)
         blocked = after - (before | allowed)
