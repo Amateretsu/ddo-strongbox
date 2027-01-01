@@ -73,5 +73,6 @@ partial class View {
   }
   Apply(activeQuery,current);
   ReloadComparisons();refreshEditor?.Invoke();reloadCoverage?.Invoke();
+  reloadCollector?.Invoke();
  }
 }

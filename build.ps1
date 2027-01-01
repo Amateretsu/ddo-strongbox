@@ -48,6 +48,7 @@ $viewerSources = @(
     'src/Viewer/Inventory/Refresh.cs'
     'src/Viewer/Inventory/Coverage.cs'
     'src/Viewer/QuestSearch.cs'
+    'src/Viewer/Collector.cs'
     'src/Viewer/Inventory/Comparisons.cs'
     'src/Viewer/Filters/InventoryFilter.cs'
     'src/Viewer/Filters/RuleBuilder.cs'

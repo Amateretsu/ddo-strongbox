@@ -15,6 +15,9 @@ Run DDO-Strongbox.exe on Windows with .NET Framework 4.8. Open your characters a
 - Search by item name or use Quick to select slots, categories and an inclusive ML range. Enter a value or drag a handle. Press Enter to apply typed changes or Escape to undo a pending edit.
 - Advanced supports nested rules and saved queries. Hidden categories apply in either mode.
 - Quest Search, pack filters and item pictures use an optional local catalog. Inventory works without it. Quest Search opens on None. Type to search globally and select a specific suggestion by click or with the arrows and Enter. Escape closes suggestions first, then clears the search.
+- Open **Collector** beside Quest Search to find an expansion or pack. Expand a quest or other source to see missing items. Clear **Missing only** to include collected gear. Refresh in Inventory updates docked and popped-out tabs.
+
+Collector measures coverage of the local catalog across all cached characters and banks, independent of inventory filters. A matching name and minimum level (ML) count once per pack, even for multiple copies or sources. Different levels count separately. An item can appear under several quests, so their missing counts may add up to more than the pack total. A possible match with blank ML stays missing until confirmed. Items without a pack appear under **Unassigned**. Progress reflects the current cache, so it can decrease if an item leaves the cache.
 
 ## Convert a local DDOBuilderV2 installation
 
@@ -53,6 +56,7 @@ If a saved query is damaged, Strongbox keeps the readable queries available and 
 | [src/Viewer](src/Viewer) | Main window, quest search, tabs, settings and theme. Start with [View.xaml](src/Viewer/View.xaml) and [View.cs](src/Viewer/View.cs). |
 | [Inventory](src/Viewer/Inventory) | Cache reader, [snapshot preparation](src/Viewer/Inventory/InventoryState.cs), [refresh and rollback](src/Viewer/Inventory/Refresh.cs), coverage, comparisons, details, icons and saved views |
 | [Quest Search](src/Viewer/QuestSearch.cs) | Search suggestions, source selection and owned copies |
+| [Collector](src/Viewer/Collector.cs) | Pack completion and missing items grouped by source |
 | [Filters](src/Viewer/Filters) | [Inventory filtering](src/Viewer/Filters/InventoryFilter.cs), Quick filters, [rule builder](src/Viewer/Filters/RuleBuilder.cs), [saved queries](src/Viewer/Filters/SavedQueries.cs), exclusions and Always Show |
 | [Effects](src/Viewer/Effects) | Bonus parsing, catalog editor, effect picker and sorting |
 | [src/Converter](src/Converter) | Standalone DDOBuilderV2 import tool |

@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
 
 partial class View {
  static Item Gear(string name,int? ml,params string[] effects){
@@ -24,6 +25,71 @@ partial class View {
   CheckConversion(root);
   CheckMappings(root);
   CheckPerformancePaths(root);
+  CheckCollection(root);
+ }
+ void CheckCollection(string root){
+  var file=Path.Combine(root,"collection.json");
+  QuestCatalog.Entry Entry(string name,int ml,string source,string pack="Vale")=>
+   new QuestCatalog.Entry{Name=name,ML=ml,Quest=source,Source=source,Pack=pack,Kind="Gear"};
+  var other=Entry("Gem",0,"Vendor",null);
+  other.Other=true;
+  new QuestCatalog{Version=1,Items=new List<QuestCatalog.Entry>{
+   Entry("Ring",5,"A"),Entry("Ring",5,"B"),Entry("Ring",29,"A"),
+   Entry("RING",29,"A"),Entry("Ring",29,"B"),Entry("Boots",5,"B"),other
+  }}.Save(file);
+  var cache=EmptyCache(false);
+  cache.Rows.AddRange(new[]{Gear("ring",5),Gear("Ring",5),Gear("Ring",null),Gear("Gem",0)});
+  Load(cache,file);
+  var packs=CollectionPack.Build(drops);
+  var vale=packs.Single(p=>p.Name=="Vale");
+  Check(vale.Total==3&&vale.Collected==1&&vale.Percent==33,
+   "Collector counts exact copies once per name and ML across sources");
+  var missing=vale.Groups(true);
+  Check(missing.Count==2&&missing["A"].Single().Status=="Possible"&&
+   missing["B"].Count==2&&missing["B"].First().Status=="Not cached",
+   "Collector keeps shared missing drops under each source and removes duplicate rows");
+  Check(vale.Groups(false)["A"].Count==2&&vale.Percent==33,
+   "Showing collected drops preserves progress");
+  var unknown=packs.Single(p=>p.Name=="Unassigned");
+  Check(unknown.Percent==100&&unknown.Groups(true).Count==0&&unknown.Groups(false).ContainsKey("Other / Vendor"),
+   "Collector recognizes explicit ML zero and unassigned other sources");
+  var launch=Get<Button>("Collector");
+  Check(launch!=null&&launch.ActualWidth>60,"Collector is available on the narrow Inventory toolbar");
+  launch.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  var pane=active;
+  var list=Controls<ListBox>(pane.Content).Single();
+  var search=Controls<TextBox>(pane.Content).Single();
+  var toggle=Controls<CheckBox>(pane.Content).Single();
+  bool Shows(string text)=>Controls<TextBlock>(pane.Content).Any(t=>t.IsVisible&&t.Text.Contains(text));
+  search.Text="vAL";
+  w.UpdateLayout();
+  Check(pane.Label=="Collector"&&list.Items.Count==1&&toggle.IsChecked==true&&
+   Controls<Expander>(pane.Content).Count()==2&&Shows("33%"),
+   "Collector finds a pack and opens missing sources by default");
+  Controls<Expander>(pane.Content).First().IsExpanded=false;
+  search.Text="vale";
+  Check(!Controls<Expander>(pane.Content).First().IsExpanded,
+   "Narrowing a search within the selected pack preserves collapsed quests");
+  toggle.IsChecked=false;
+  Check(Controls<ItemsControl>(pane.Content).Where(i=>!(i is ListBox)).Sum(i=>i.Items.Count)==5&&Shows("33%"),
+   "Collector shows all source rows without changing the meter");
+  search.Text="absent";
+  Check(Shows("No matching packs")&&!Controls<Expander>(pane.Content).Any(),"Collector clears stale groups on unmatched search");
+  search.Clear();list.SelectedIndex=1;toggle.IsChecked=true;
+  pane.Float.Opacity=0;pane.Float.ShowActivated=false;pane.Float.ShowInTaskbar=false;
+  Detach(pane);
+  Load(EmptyCache(false),file);pane.Float.UpdateLayout();
+  Check(Shows("Vale")&&Shows("0 / 3 collected")&&list.SelectedIndex==1,"Detached Collector refresh keeps pack and updates ownership");
+  list.SelectedIndex=0;
+  Load(cache,file);
+  Check(Shows("Pack complete")&&Shows("100%"),"Collector explains a completed pack");
+  Load(cache,Path.Combine(root,"missing.json"));
+  Check(Shows("No catalog")&&list.Items.Count==0,"Collector explains missing catalog and clears old progress");
+  File.WriteAllText(file,"[");
+  Load(cache,file);
+  Check(Shows("Could not load")&&list.Items.Count==0,"Collector handles invalid catalog");
+  DockPane(pane);pane.Float.Close();
+  Check(!panes.Contains(pane)&&reloadCollector==null,"Collector closes and unsubscribes after docking");
  }
  void CheckPerformancePaths(string root){
   var parser=new Bonus.Parser();
