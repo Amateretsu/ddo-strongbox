@@ -63,7 +63,10 @@ The root [build script](build.ps1) writes generated files to the ignored dist di
 
 ## Build
 
-Use 64-bit Windows with .NET Framework 4.8 and a stable .NET SDK 8 or later. From PowerShell at the repository root run
+Use 64-bit Windows with .NET Framework 4.8. Install the Windows x64 [.NET SDK](https://dotnet.microsoft.com/download/dotnet) specified by [global.json](global.json). The SDK supplies the compiler. The programs still run on .NET Framework. From PowerShell at the repository root, check that the active dotnet host can see the exact version and build both programs.
+
+    dotnet --list-sdks
+    dotnet --version
 
     powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 
@@ -79,7 +82,18 @@ The suite uses temporary Trove records, a temporary viewer profile and synthetic
 
 Add -VerifyReproducible to rebuild the current sources in a clean folder and compare SHA-256 hashes of both executables. This includes uncommitted source edits. It does not contact GitHub. Combine it with -Test to run the regression suite too.
 
-Compiler selection uses the last stable SDK of version 8 or later listed by dotnet. The build logs the selected SDK, Roslyn version, C# compiler library hash and embedded XAML hash. Compare those values first if two builds differ. Matching local rebuilds only verify the current toolchain. Different compiler versions can emit different iterator cleanup code. Keep the repository LF line endings because View.xaml is embedded byte for byte.
+For the same verification as the Windows job, run these commands in a clean checkout or an extracted source ZIP.
+
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\test_build.ps1
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Test -VerifyReproducible
+
+The first command uses temporary copies to exercise SDK selection, missing inputs and checksum failures. The second must report both reproduced binaries and a passing regression suite. Check the exit status before using any output. A failed build may leave older executables in dist.
+
+Compare the viewer and converter SHA-256 values in the local dist/build-info.json with the **Strongbox-build-info** artifact from the same CI revision. A pull request run may build a merge commit. For a ZIP, revision and dirty status are unknown. Compare the input hashes instead. The diagnostic artifact is separate from published assets.
+
+If hashes differ, check source and resource hashes, compiler hashes and flags, then Framework assembly hashes and the Windows image. Keep LF line endings because View.xaml is embedded byte for byte. A matching local rebuild only verifies that toolchain. Investigate unexplained differences before shipping.
+
+If the required SDK is absent, install that version side by side and check PATH. A newer SDK cannot substitute. For a servicing update, change the exact version in global.json, install it and repeat both checks locally and in CI. Compare both output hashes using the same inputs. Revert the pin if verification fails. Add new production C# files to the relevant build.ps1 lists and .gitignore allowlist together.
 
 ### Local performance checks
 
