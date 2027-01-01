@@ -86,8 +86,7 @@ partial class View {
        line.Children.Add(packChoice);
       }
       else line.Children.Add(Pick(lists[r.Field],r.Value,277,v=>{
-       r.Value=v;
-       if(r.Field=="Server / account")r.AccountKey=db.Accounts.TryGetValue(v,out var id)?id:null;
+       r.SelectValue(v,db);
        Filter();
       },true));
      }

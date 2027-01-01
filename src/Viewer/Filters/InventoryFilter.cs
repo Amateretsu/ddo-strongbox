@@ -8,10 +8,7 @@ partial class View {
  void Scope(){
   if(busy||db==null)return;
   string world=Box("World").SelectedIndex>0?Box("World").SelectedItem as string:null;
-  if(world!=query.World){
-   query.World=world;
-   query.AccountKey=world!=null&&db.Accounts.TryGetValue(world,out var key)?key:null;
-  }
+  query.SelectAccount(world,db);
   query.Owner=Box("Owner").SelectedIndex>0?Box("Owner").SelectedItem as string:null;
   query.Place=Box("Place").SelectedIndex>0?Box("Place").SelectedItem as string:null;
   query.Gems=gems.IsChecked==true;Filter();

@@ -135,7 +135,16 @@ class Cache {
  public List<string> Notes=new List<string>();
  public static string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),@"AppData\Local\DungeonHelperData\plugins\Trove");
  // Keep folder names out of profile files. The displayed ordinal is only a label.
- internal readonly Dictionary<string,string> Accounts=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+ internal const string MissingAccount=" (unavailable)";
+ internal string KeyForLabel(string label)=>label!=null&&Accounts.TryGetValue(label,out var key)?key:null;
+ internal string LabelForKey(string label,string key){
+  if(key==null||label==null)return label;
+  return Accounts.FirstOrDefault(pair=>pair.Value==key).Key??
+   (label.EndsWith(MissingAccount,StringComparison.Ordinal)?label:label+MissingAccount);
+ }
+ internal IEnumerable<string> PreviewOwners(string key)=>Rows.Where(x=>x.AccountKey==key&&x.Owner!=null)
+  .Select(x=>x.Owner).Distinct().OrderBy(x=>x).Take(5);
+ readonly Dictionary<string,string> Accounts=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
  static string AccountKey(string server,string folder){
   var identity=Path.GetFileName(server)+"\\"+Path.GetFileName(folder);
   using(var sha=System.Security.Cryptography.SHA256.Create())

@@ -50,6 +50,25 @@ public class Query {
  public string Place {get;set;}
  public bool Gems {get;set;}=true;
  public Rule Root {get;set;}=Rule.Group(false);
+ internal void SelectAccount(string label,Cache cache){
+  if(World==label)return;
+  World=label;
+  AccountKey=cache.KeyForLabel(label);
+ }
+ internal void ResolveAccounts(Cache cache){
+  World=cache.LabelForKey(World,AccountKey);
+  foreach(var rule in Root.AccountRules())rule.ResolveAccount(cache);
+ }
+ IEnumerable<Rule> LegacyRules()=>Root.AccountRules().Where(r=>!r.NoValue&&r.AccountKey==null);
+ internal string[] LegacyLabels(){
+  var labels=LegacyRules().Select(r=>r.Value).ToList();
+  if(World!=null&&AccountKey==null)labels.Add(World);
+  return labels.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+ }
+ internal void ConfirmAccount(string label,string key){
+  if(Fields.Equal(World,label)&&AccountKey==null)AccountKey=key;
+  foreach(var rule in LegacyRules().Where(r=>Fields.Equal(r.Value,label)))rule.AccountKey=key;
+ }
  public bool InScope(Item x)=> (AccountKey!=null?AccountKey==x.AccountKey:World==null||World==x.World)&&(Owner==null||Owner==x.Owner)&&(Place==null||Place==x.Location);
  internal bool Accept(Item x,EffectCatalog catalog)=>InScope(x)&&Root.Accept(x,Gems,catalog);
 }
@@ -61,6 +80,15 @@ public class Rule {
  public string Value {get;set;}
  public string BonusType {get;set;}
  public string AccountKey {get;set;}
+ internal void SelectValue(string value,Cache cache){
+  Value=value;
+  if(Field=="Server / account")AccountKey=cache.KeyForLabel(value);
+ }
+ internal void ResolveAccount(Cache cache){
+  // Presence operators hide their values. Never restore an unconfirmed ordinal.
+  if(AccountKey!=null)Value=cache.LabelForKey(Value,AccountKey);
+  else if(NoValue)Value="";
+ }
  public IEnumerable<Rule> AccountRules(){
   if(Children==null){
    if(Field=="Server / account")yield return this;

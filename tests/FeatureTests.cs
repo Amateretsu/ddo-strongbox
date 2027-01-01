@@ -175,7 +175,7 @@ partial class View {
   var ring=Gear("Ring",9,"Insightful Strength +5","Mythic Weapon Boost +2");
   var belt=Gear("Belt",4);
   const string world="Server / 1";
-  string key=cache.Accounts[world];
+  string key=cache.KeyForLabel(world);
   ring.AccountKey=belt.AccountKey=key;
   cache.Rows.AddRange(new[]{ring,belt});
   Load(cache,Path.Combine(root,"optional.json"));

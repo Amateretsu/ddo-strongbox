@@ -46,7 +46,7 @@ partial class View {
   var previous=inventoryState;
   var previousQuery=query;
   var updated=Copy(query);
-  ResolveAccounts(updated,cache);
+  updated.ResolveAccounts(cache);
   var low=minML?.Value;var high=maxML?.Value;
   try{
    Present(next,updated);

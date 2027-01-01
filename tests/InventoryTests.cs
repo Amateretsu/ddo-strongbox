@@ -376,7 +376,7 @@ partial class View {
   Check(legacyBytes.SequenceEqual(File.ReadAllBytes(QueriesFile)),"Declining legacy confirmation preserves the file");
   int prompts=0;
   var confirmed=PrepareQuery("Old",m=>{prompts++;return true;});
-  Check(prompts==1&&confirmed.AccountKey==db.Accounts["Test / 2"]&&saved["Old"].AccountKey==null&&
+  Check(prompts==1&&confirmed.AccountKey==db.KeyForLabel("Test / 2")&&saved["Old"].AccountKey==null&&
    confirmed.Root.AccountRules().Single().AccountKey==confirmed.AccountKey,"Confirm once per account without changing saved query");
   Store("Old",confirmed);
   Check(!Directory.EnumerateFiles(root,"queries.json*.tmp").Any(),"Repaired query file accepts edits without staging residue");
@@ -425,21 +425,25 @@ partial class View {
    "Active scope and nested rule follow the account after ordinal changes");
   var restored=PrepareQuery("Old",m=>false);
   Check(restored.World=="Test / 3"&&db.Rows.Single(x=>restored.Accept(x,library)).World=="Test / 3","Saved scope follows reordered account");
-  var missing=new Cache();missing.Accounts.Remove("Test / 3");missing.Rows.RemoveAll(x=>x.World=="Test / 3");
+  var accountFolder=Path.Combine(Cache.Root,"Test","B");
+  var aside=Path.Combine(root,"Account offline");
+  Directory.Move(accountFolder,aside);
+  Cache missing;
+  try{missing=new Cache();}finally{Directory.Move(aside,accountFolder);}
   Load(missing,file);
   Load(missing,file);
-  Check(query.World=="Test / 3"+MissingAccount,"Repeated refresh marks an absent account only once");
-  Check(query.World.EndsWith(MissingAccount)&&!db.Rows.Any(query.InScope)&&grid.Items.Count==0,
+  Check(query.World=="Test / 3"+Cache.MissingAccount,"Repeated refresh marks an absent account only once");
+  Check(query.World.EndsWith(Cache.MissingAccount)&&!db.Rows.Any(query.InScope)&&grid.Items.Count==0,
    "Missing account cannot fall through to reused number");
   OperatorBox().SelectedItem="is present";
   OperatorBox().SelectedItem="is";
-  Check(AccountBox().Text=="Test / 3"+MissingAccount&&NestedAccount().AccountKey==confirmed.AccountKey&&
+  Check(AccountBox().Text=="Test / 3"+Cache.MissingAccount&&NestedAccount().AccountKey==confirmed.AccountKey&&
    !query.Root.Valid(lists,library)&&grid.Items.Count==0,"Reactivated missing account stays unavailable");
   Load(new Cache(),file);
   Check(query.World=="Test / 3"&&grid.Items.Count==1&&AccountBox().Text=="Test / 3","Returning account reconnects");
   Apply(new Query(),null);
   Box("World").SelectedItem="Test / 2";
-  Check(query.AccountKey==db.Accounts["Test / 2"],"New dropdown selection captures stable identity");
+  Check(query.AccountKey==db.KeyForLabel("Test / 2"),"New dropdown selection captures stable identity");
   Box("World").SelectedIndex=0;
   Check(query.AccountKey==null,"All accounts clears identity");
 
