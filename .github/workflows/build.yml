@@ -38,6 +38,8 @@ jobs:
       - name: Check proposed version changes against the PR base
         if: github.event_name == 'pull_request' && github.base_ref == 'main'
         run: python3 .github/bump.py check
+      - name: Test performance reports with synthetic readings
+        run: python3 -B -m unittest discover -s tests -p test_performance.py
       - name: Test protected-branch release flow with local Git
         run: python3 -B tests/test_release.py
 
