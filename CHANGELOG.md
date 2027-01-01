@@ -1,5 +1,9 @@
 # DDO Strongbox release history
 
+## 0.1.0-beta.25
+
+- Added “Better Viewer for Trove” beneath the DDO Strongbox name in the inventory header.
+
 ## 0.1.0-beta.24
 
 - Vault is now DDO Strongbox. Launch DDO-Strongbox.exe to use the new version. Existing settings, saved queries, views, overrides and local catalog continue to use the same VaultTrove folder.

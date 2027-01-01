@@ -144,7 +144,10 @@
     <Path Fill="{DynamicResource Strongbox3}" Data="F0 M37 43 L41 40 H59 L63 43 V62 L50 71 37 62 Z M50 46 A5 5 0 1 0 50.01 46 Z M48 55 H52 L54 62 H46 Z"/>
     <Path Fill="{DynamicResource Strongbox3}" Data="F0 M12 34 H17 V39 H12 Z M83 34 H88 V39 H83 Z"/>
    </Canvas></Viewbox>
-   <TextBlock Text="DDO Strongbox" FontWeight="Bold" FontSize="20" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/>
+   <StackPanel Name="Brand" VerticalAlignment="Center">
+    <TextBlock Text="DDO Strongbox" FontWeight="Bold" FontSize="20" Foreground="{DynamicResource Accent}"/>
+    <TextBlock Text="Better Viewer for Trove" FontSize="12" Foreground="{DynamicResource Muted}" Margin="0,-2,0,0"/>
+   </StackPanel>
    <TextBlock Name="Status" FontSize="13" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="15,0,0,0"/>
   </DockPanel>
  </Border>
