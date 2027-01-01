@@ -70,6 +70,9 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
       - name: Build both executables and run regression tests
         timeout-minutes: 10
         env:

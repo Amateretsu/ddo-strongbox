@@ -8,14 +8,32 @@ $refs = @('System.Windows.Forms','System.Drawing','mscorlib','System','System.Co
     if (!(Test-Path $file)) {throw "Missing .NET Framework assembly $file"}
     "/r:$file"
 }
-$compiler = dotnet --list-sdks | ForEach-Object {
-    if ($_ -match '^(\d+\.\d+\.\d+) \[(.+)\]$' -and [version]$Matches[1] -ge [version]'8.0.0') {
-        Join-Path $Matches[2] "$($Matches[1])\Roslyn\bincore\csc.dll"
+if (!(Test-Path -LiteralPath global.json -PathType Leaf)) { throw 'Missing global.json. Restore the repository SDK pin.' }
+try { $policy = (Get-Content -Raw -LiteralPath global.json | ConvertFrom-Json).sdk }
+catch { throw "Invalid global.json. $($_.Exception.Message)" }
+$pin = $policy.version
+if ($pin -notmatch '^\d+\.\d+\.\d+$' -or $policy.rollForward -cne 'disable' -or
+    $policy.allowPrerelease -isnot [bool] -or $policy.allowPrerelease) {
+    throw 'Invalid global.json. Pin an exact stable SDK with rollForward disabled and allowPrerelease false.'
+}
+if (!(Get-Command dotnet -ErrorAction SilentlyContinue)) { throw "Install .NET SDK $pin (x64) on PATH. See README.md." }
+$installed = dotnet --list-sdks
+if ($LASTEXITCODE) { throw 'dotnet --list-sdks failed' }
+$sdk = $null
+foreach ($entry in $installed) {
+    if ($entry -match '^(\d+\.\d+\.\d+) \[(.+)\]$' -and $Matches[1] -eq $pin) {
+        $sdk = Join-Path $Matches[2] $pin
+        break
     }
-} | Select-Object -Last 1
-if (!$compiler -or !(Test-Path $compiler)) {throw 'Install a stable .NET SDK 8 or later.'}
-$sdk = Split-Path (Split-Path (Split-Path $compiler -Parent) -Parent) -Parent
+}
+if (!$sdk) { throw "Install .NET SDK $pin (x64). See README.md. Installed: $($installed -join ', ')" }
+$compiler = Join-Path $sdk 'Roslyn\bincore\csc.dll'
 $roslyn = Join-Path (Split-Path $compiler -Parent) 'Microsoft.CodeAnalysis.CSharp.dll'
+foreach ($file in $compiler,$roslyn) {
+    if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing compiler file $file. Reinstall SDK $pin." }
+}
+$selected = dotnet --version
+if ($LASTEXITCODE -or $selected -ne $pin) { throw "SDK resolution mismatch. Expected $pin, got $selected." }
 Write-Output "SDK $(Split-Path $sdk -Leaf), Roslyn $((Get-Item $roslyn).VersionInfo.ProductVersion)"
 Write-Output "Roslyn C# SHA-256 $((Get-FileHash $roslyn -Algorithm SHA256).Hash)"
 Write-Output "View.xaml SHA-256 $((Get-FileHash 'src/Viewer/View.xaml' -Algorithm SHA256).Hash)"
@@ -86,7 +104,7 @@ if ($VerifyReproducible) {
     $name = 'rebuild-' + [guid]::NewGuid().ToString('N')
     $stage = (New-Item -ItemType Directory -Path (Join-Path $parent $name)).FullName
     try {
-        $inputs = $viewerSources + $converterSources + @('assets/Strongbox.ico','src/Viewer/View.xaml','build.ps1','CHANGELOG.md')
+        $inputs = $viewerSources + $converterSources + @('assets/Strongbox.ico','src/Viewer/View.xaml','build.ps1','global.json','CHANGELOG.md')
         foreach ($relative in ($inputs | Sort-Object -Unique)) {
             $target = Join-Path $stage $relative
             New-Item -ItemType Directory -Force -Path (Split-Path $target -Parent) | Out-Null
