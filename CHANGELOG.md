@@ -1,5 +1,7 @@
 # DDO Strongbox release history
 
+- Collector now excludes standard pack weapons such as Ferrocrystal Greataxe and Barovian's Greatsword from item lists and completion counts. Inventory and Quest Search still show them.
+
 ## 0.1.0-beta.35
 
 - Merged pull request #16.

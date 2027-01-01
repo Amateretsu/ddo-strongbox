@@ -19,6 +19,8 @@ Run DDO-Strongbox.exe on Windows with .NET Framework 4.8. Open your characters a
 
 Collector measures coverage of the active catalog across all cached characters and banks, independent of inventory filters. A matching name and minimum level (ML) count once per pack, even for multiple copies or sources. Different levels count separately. An item can appear under several quests, so their missing counts may add up to more than the pack total. A possible match with blank ML stays missing until confirmed. Items without a pack appear under **Unassigned**. Progress reflects the current cache, so it can decrease if an item leaves the cache.
 
+Collector excludes standard weapons from both lists and completion counts, including Epic and Legendary variants. The filtered families are Barovian's, Calamitous, Defiled Reliquary, Duergarcraft, Ethereal, Ferrocrystal, Flamesalt, Macabre, Morninglord's, Nightmother's, Shining Reliquary, Sworn Silver and Syranian. For example, Ferrocrystal Greataxe is excluded while Ferrocrystal Shield stays visible. Inventory and Quest Search still show these weapons.
+
 ## Convert a local DDOBuilderV2 installation
 
 The converted catalog serves as a fallback. Refresh keeps using the bundled snapshot when it loads successfully.

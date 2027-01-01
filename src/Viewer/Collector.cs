@@ -2,12 +2,25 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Automation;
 
 partial class View {
  sealed class CollectionPack {
+  // Catalog Kind also covers armor and accessories. Match whole standard weapon
+  // names so shared prefixes (Ferrocrystal Shield, Ethereal Ring) stay collectible.
+  static readonly Regex StandardWeapon=new Regex(
+   @"\A(?:(?:Epic|Legendary) )?"+
+   @"(?:Ferrocrystal|Barovian's|Macabre|Morninglord's|Nightmother's|Flamesalt|Syranian|"+
+   @"Sworn Silver|Ethereal|Duergarcraft|Calamitous|(?:Shining|Defiled) Reliquary"+
+   @"(?: (?:Blessed|Booming|Burning|Caustic|Deathly|Freezing|Gleaming|Kinetic|Mending|Shocking)(?= Sceptre))?) "+
+   @"(?:Bastard Sword|Battle ?Axe|Club|Dagger|Dart|Dwarven (?:War ?)?Axe|Falchion|"+
+   @"Great ?(?:Axe|Club|Sword|Crossbow)|Hand ?Axe|Handwraps|(?:Heavy|Light) (?:Crossbow|Mace|Pick)|"+
+   @"Kama|Khopesh|Kukri|Light Hammer|(?:Long|Short) ?(?:bow|sword)|Maul|Morningstar|Quarterstaff|"+
+   @"Rapier|Repeating (?:Heavy|Light) Crossbow|Sceptre|Scepter|Scimitar|Shuriken|Sickle|"+
+   @"Throwing (?:Axe|Dagger|Hammer)|Warhammer)\z",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
   readonly List<Drop> sources=new List<Drop>();
   public string Name {get;}
   public int Total {get;}
@@ -29,7 +42,8 @@ partial class View {
    }
   }
   public static List<CollectionPack> Build(IEnumerable<Drop> drops)=>
-   drops.GroupBy(d=>d.PackLabel,StringComparer.OrdinalIgnoreCase)
+   drops.Where(d=>!StandardWeapon.IsMatch(NormalName(d.Name)))
+    .GroupBy(d=>d.PackLabel,StringComparer.OrdinalIgnoreCase)
     .OrderBy(g=>g.Key).Select(g=>new CollectionPack(g)).ToList();
 
   public SortedDictionary<string,List<Drop>> Groups(bool missingOnly){
@@ -123,7 +137,8 @@ partial class View {
   void Rebuild(){
    packs=CollectionPack.Build(drops);
    content.Visibility=packs.Count==0?Visibility.Collapsed:Visibility.Visible;
-   info.Text=packs.Count==0?catalogStatus:"Local catalog    /    All cached characters and banks    /    Each item counts once per minimum level per pack.";
+   info.Text=drops.Count==0?catalogStatus:packs.Count==0?"No collectible items remain after excluding standard weapons.":
+    catalogStatus+"    /    One per name and ML    /    Standard weapon lines excluded.";
    FilterPacks();
   }
   list.SelectionChanged+=(s,e)=>ShowPack();

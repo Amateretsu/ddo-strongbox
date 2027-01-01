@@ -26,6 +26,45 @@ partial class View {
   Scenario("Mappings");CheckMappings(root);
   Scenario("Search and ranking");CheckPerformancePaths(root);
   Scenario("Collector");CheckCollection(root);
+  CheckCollectionWeapons(root);
+ }
+ void CheckCollectionWeapons(string root){
+  var file=Path.Combine(root,"weapons.json");
+  var generic=new[]{
+   "Ferrocrystal Greataxe","Legendary Ferrocrystal Great Axe","Barovian's Greatsword",
+   "Morninglord’s Sceptre","Nightmother's Dwarven Waraxe","MACABRE REPEATING HEAVY CROSSBOW",
+   "Legendary Shining Reliquary Burning Sceptre","Defiled Reliquary Dart","Epic Sworn Silver Rapier",
+   "Ethereal Longbow","Legendary Syranian Quarterstaff","Flamesalt Handwraps","Legendary Duergarcraft Kama",
+   "Calamitous Maul"
+  };
+  var keep=new[]{
+   "Ferrocrystal Shield","Morninglord's Raiment","Ethereal Ring","Duergarcraft Plate",
+   "Ferrocrystal Greataxe of Winter","Carnifex","Green Steel Greataxe","Attuned Bone Greataxe",
+   "Legendary Cataclysmic Greataxe","+1 Starter Great Axe"
+  };
+  var entries=generic.Concat(keep).Select(name=>new QuestCatalog.Entry{
+   Name=name,ML=10,Pack="Sample",Quest="Chest",Source="Chest",Kind="Gear"
+  }).ToList();
+  entries.Add(new QuestCatalog.Entry{Name="Macabre Dagger",ML=10,Quest="Vendor",Source="Vendor",Kind="Dagger"});
+  new QuestCatalog{Version=1,Items=entries}.Save(file);
+  var cache=EmptyCache(false);
+  cache.Rows.AddRange(new[]{Gear(generic[0],10),Gear("Carnifex",10)});
+  Load(cache,file);
+  var packs=CollectionPack.Build(drops);
+  Check(packs.Count==1&&packs[0].Total==keep.Length&&packs[0].Collected==1&&packs[0].Percent==10,
+   "Collector excludes owned and missing standard weapons before counting and omits weapon-only packs");
+  var pack=packs.Single();
+  Check(pack.Groups(false)["Chest"].Select(d=>d.Name).OrderBy(n=>n).SequenceEqual(keep.OrderBy(n=>n))&&
+   pack.Groups(true)["Chest"].Count==keep.Length-1,
+   "Both Collector lists retain unique gear, shields, armor, crafting bases, raid and starter weapons");
+  Check(drops.Count==entries.Count&&drops.Single(d=>d.Name==generic[0]).Exact.Count==1&&db.Rows.Count==2,
+   "Collector filtering leaves Quest Search drops and cached inventory intact");
+  CommitInventory(new InventoryState(cache,file,root,root,()=>File.OpenRead(file)));
+  Get<Button>("Collector").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  Check(Controls<TextBlock>(active.Content).Any(t=>t.Text.Contains("Preloaded catalog"))&&
+   Controls<TextBlock>(active.Content).Any(t=>t.Text.Contains("1 / 10 collected")),
+   "Collector identifies the preloaded catalog while counting only eligible gear");
+  active.Float.Close();
  }
  void CheckCollection(string root){
   var file=Path.Combine(root,"collection.json");
