@@ -79,6 +79,16 @@ partial class View {
    File.WriteAllText(Path.Combine(dir.FullName,file+".json"),
     "{\"SchemaVersion\":4,\"Server\":\"Test\",\"Name\":\"Alex\","+body+"}");
   }
+  Write("A","Alex-inventory",@"""Inventory"":[
+   {""Name"":""Gem"",""Container"":""Inventory"",""TabName"":""Gear"",""BagName"":""Gem Bag""},
+   {""Name"":""Cloak"",""Container"":""Equipped"",""TabName"":""Gear""}]");
+  Write("A","account",@"""SharedBank"":{""Items"":{""1"":{""Name"":""Ring"",""TabName"":""Gear"",""Container"":""Inventory""}}}");
+  var places=new Cache().Rows;
+  foreach(var item in places)Console.WriteLine(item.Name+" / "+item.Place);
+  Check(places.Single(x=>x.Name=="Gem").Place=="Inventory  /  Gem Bag"&&
+   places.Single(x=>x.Name=="Cloak").Place=="Equipped"&&
+   places.Single(x=>x.Name=="Ring").Place=="Shared bank  /  Gear",
+   "Inventory and equipped items omit stale tabs while bags and shared bank tabs remain");
   const string ring=@"{""Name"":""Ring"",""MinimumLevel"":5,""Container"":""Inventory""}";
   Write("A","Alex-inventory",@"""Inventory"":["+ring+@",null,42,{""Effects"":[null],""Name"":""Bad""},
    {""Name"":""Bad"",""MinimumLevel"":""invalid""},{""Name"":""Bad"",""AugmentSlots"":[null]},

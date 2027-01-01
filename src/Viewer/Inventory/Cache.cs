@@ -92,6 +92,8 @@ public class Item {
  public string Summary => string.Join("   /   ", (Built??Array.Empty<Bonus>()).Where(b=>b.V2).Select(b=>b.Display).Concat(Names));
  internal void Prepare(string world,string owner,string location,Bonus.Parser bonuses=null){
    World=world; Owner=owner; Location=location;
+   // Trove can retain the previous bank tab after a withdrawal.
+   if(location=="Inventory"||location=="Equipped")TabName=null;
    EquipsTo=(EquipsTo??new string[0]).Select(slot=>Fields.Equal(slot,"Armor")?"Chest":slot).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
    SetBonus1Name=GameText.Label(SetBonus1Name);SetBonus2Name=GameText.Label(SetBonus2Name);
    if(Effects!=null)foreach(var effect in Effects)effect?.NormalizeLabel();
