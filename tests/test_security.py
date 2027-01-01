@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / "security"))
 class AnalysisTests(unittest.TestCase):
     def test_missing_analyzer(self):
         import analyze
-        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, WINDIR=d):
+        with tempfile.TemporaryDirectory() as d, patch.object(os, "environ", {"WINDIR": d}):
             work = Path(d)
             (work / "dist").mkdir()
             (work / "dist/build-info.json").write_text(json.dumps({
@@ -74,7 +74,7 @@ class SecretTests(unittest.TestCase):
         import scan
         archive = self.repo / "bad.zip"
         archive.write_bytes(b"invalid")
-        with patch.dict(os.environ, STRONGBOX_GITLEAKS_ARCHIVE=str(archive)):
+        with patch.object(os, "environ", {"STRONGBOX_GITLEAKS_ARCHIVE": str(archive)}):
             with self.assertRaisesRegex(ValueError, "package digest"):
                 scan.install(self.repo)
 
