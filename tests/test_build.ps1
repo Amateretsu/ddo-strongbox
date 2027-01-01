@@ -107,6 +107,9 @@ try {
     if ($result.exitCode -ne 1 -or $result.scenario -ne 'Inventory' -or $result.failure -ne $expected) {
         throw 'Missing scenario or failure details'
     }
+    if ('revision' -notin $result.PSObject.Properties.Name -or $null -ne $result.revision) {
+        throw 'Expected explicit unknown revision in the isolated failure report'
+    }
     Write-Output "PASS Inventory assertion rejected by runner and build ($expected)"
 } finally {
     Pop-Location

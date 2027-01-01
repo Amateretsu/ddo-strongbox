@@ -154,21 +154,6 @@ if ($VerifyReproducible) {
         }
     }
 }
-if ($Test) {
-    $tests = 'dist\InventoryTests.exe'
-    dotnet $compiler /nologo /nostdlib /optimize+ @refs /target:exe /main:InventoryTests "/out:$tests" /resource:src/Viewer/View.xaml,View.xaml @viewerSources tests/InventoryTests.cs tests/FeatureTests.cs
-    if ($LASTEXITCODE) {throw 'Test compilation failed'}
-    & ".\$tests"
-    if ($LASTEXITCODE) {throw 'Inventory regression tests failed'}
-}
-if ($Benchmark) {
-    $bench = 'dist\Benchmarks.exe'
-    dotnet $compiler /nologo /nostdlib /optimize+ @refs /target:exe /main:Benchmarks "/out:$bench" /resource:src/Viewer/View.xaml,View.xaml @viewerSources tests/Benchmarks.cs
-    if ($LASTEXITCODE) {throw 'Benchmark compilation failed'}
-    & ".\$bench"
-    if ($LASTEXITCODE) {throw 'Inventory benchmarks failed'}
-}
-
 # Archives and the staged rebuild must never report an enclosing repository's HEAD.
 $revision = $dirty = $null
 if ((Test-Path -LiteralPath .git) -and (Get-Command git -ErrorAction SilentlyContinue)) {
@@ -179,6 +164,29 @@ if ((Test-Path -LiteralPath .git) -and (Get-Command git -ErrorAction SilentlyCon
         if (!$LASTEXITCODE) { $dirty = [bool]$changes }
     }
 }
+if ($Test) {
+    $tests = 'dist\InventoryTests.exe'
+    dotnet $compiler /nologo /nostdlib /optimize+ @refs /target:exe /main:InventoryTests "/out:$tests" /resource:src/Viewer/View.xaml,View.xaml @viewerSources tests/InventoryTests.cs tests/FeatureTests.cs
+    if ($LASTEXITCODE) {throw 'Test compilation failed'}
+    & ".\$tests"
+    $testExit = $LASTEXITCODE
+    if (!(Test-Path -LiteralPath $results)) { throw "Missing regression report (runner exit $testExit)" }
+    $summary = Get-Content -LiteralPath $results -Raw -Encoding UTF8 | ConvertFrom-Json
+    $summary | Add-Member -NotePropertyName revision -NotePropertyValue $revision
+    $summary | Add-Member -NotePropertyName dirty -NotePropertyValue $dirty
+    $summary | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $results -Encoding utf8
+    if ($testExit -ne $summary.exitCode) { throw "Regression report disagrees with runner exit $testExit" }
+    if ($testExit) { throw "Inventory regression tests failed in $($summary.scenario) (exit $testExit)" }
+    if (!$summary.passed) { throw 'No regression checks ran' }
+}
+if ($Benchmark) {
+    $bench = 'dist\Benchmarks.exe'
+    dotnet $compiler /nologo /nostdlib /optimize+ @refs /target:exe /main:Benchmarks "/out:$bench" /resource:src/Viewer/View.xaml,View.xaml @viewerSources tests/Benchmarks.cs
+    if ($LASTEXITCODE) {throw 'Benchmark compilation failed'}
+    & ".\$bench"
+    if ($LASTEXITCODE) {throw 'Inventory benchmarks failed'}
+}
+
 $report = [ordered]@{
     environment = [ordered]@{
         revision = $revision

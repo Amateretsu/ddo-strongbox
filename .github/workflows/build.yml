@@ -96,6 +96,35 @@ jobs:
           if (!$info.verified.tests -or !$info.verified.reproducible) {
             throw 'Missing verification results'
           }
+      - name: Summarize application checks
+        if: always()
+        shell: pwsh
+        run: |
+          "### Application checks for $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+          if (!(Test-Path dist/regression-results.json)) {
+            'No runner report. Check setup, compilation and preceding build steps.' >> $env:GITHUB_STEP_SUMMARY
+            throw 'No regression evidence for this job'
+          }
+          $r = Get-Content -Raw dist/regression-results.json | ConvertFrom-Json
+          if ($r.revision -ne $env:GITHUB_SHA -or $r.dirty -ne $false) {
+            throw 'Regression report does not match the clean workflow checkout'
+          }
+          "Passed $($r.passed) checks. Runner exit code $($r.exitCode)." >> $env:GITHUB_STEP_SUMMARY
+          foreach ($group in $r.groups.PSObject.Properties) {
+            "- $($group.Name) — $($group.Value)" >> $env:GITHUB_STEP_SUMMARY
+          }
+          if ($r.exitCode -ne 0) {
+            "First failure in $($r.scenario)" >> $env:GITHUB_STEP_SUMMARY
+            "    $($r.failure)" >> $env:GITHUB_STEP_SUMMARY
+            throw 'Regression checks failed'
+          }
+      - name: Retain regression evidence even on failure
+        if: always() && hashFiles('dist/regression-results.json') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: Strongbox-regression-results
+          path: dist/regression-results.json
+          if-no-files-found: error
       - name: Retain build diagnostics separately from release assets
         uses: actions/upload-artifact@v7
         with:
