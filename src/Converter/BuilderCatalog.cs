@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Xml;
 using System.Security.Cryptography;
+using Location=QuestCatalog.Location;
 
 internal static class BuilderCatalog {
  internal static string Locate(string root){
@@ -36,9 +37,6 @@ internal static class BuilderCatalog {
   return slot=="Helmet"?"Helm":slot??"";
  }
 
- sealed class Location {
-  public string Name,Pack;
- }
  static Dictionary<string,Location> ReadLocations(string file){
   var result=new Dictionary<string,Location>(StringComparer.OrdinalIgnoreCase);
   foreach(XmlElement q in ReadRoot(file,"Quests").SelectNodes("Quest")){
@@ -47,14 +45,14 @@ internal static class BuilderCatalog {
     if(name.Length==0)continue;
     if(result.TryGetValue(name,out var prior)&&prior.Pack!=pack)
      throw new InvalidDataException("Conflicting pack assignments for "+name+".");
-    result[name]=new Location{Name=name,Pack=pack};
+    result[name]=new Location{Label=name,Pack=pack};
    }
   }
   if(result.Count==0)throw new InvalidDataException("Quests.xml contains no quests.");
   return result;
  }
  // Only the full structured name or a comma-delimited leading name qualifies.
- static Location Match(Dictionary<string,Location> locations,string source){
+ internal static Location Match(Dictionary<string,Location> locations,string source){
   string part=source;
   while(part.Length>0){
    if(locations.TryGetValue(part,out var found))return found;
@@ -141,7 +139,7 @@ internal static class BuilderCatalog {
   // In-memory viewer imports do not scan, decode or copy artwork.
   var images=output==null?null:ImageIndex(Path.Combine(folder,"ItemImages"));
   var copied=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
-  var catalog=new QuestCatalog{Version=1,Definitions=Definitions(folder),Items=new List<QuestCatalog.Entry>()};
+  var catalog=new QuestCatalog{Version=1,Definitions=Definitions(folder),Items=new List<QuestCatalog.Entry>(),Locations=locations.Values.ToList()};
   foreach(string file in Directory.EnumerateFiles(Path.Combine(folder,"Items"),"*.item").OrderBy(f=>f,StringComparer.OrdinalIgnoreCase)){
    try{
     foreach(XmlElement item in ReadRoot(file,"Items").SelectNodes("Item")){
@@ -149,8 +147,9 @@ internal static class BuilderCatalog {
      if(!int.TryParse(Required(item,"MinLevel"),out int level)||level<0)
       throw new InvalidDataException("Invalid MinLevel for "+name);
      string source=Field(item,"DropLocation");
-     var match=Match(locations,source);
-     string label=source.Split(',')[0].Trim();
+     var primary=source.Split(';')[0].Trim();
+     var match=Match(locations,primary);
+     string label=primary.Split(',')[0].Trim();
      string pack=match?.Pack;
      if(match==null)packs.TryGetValue(label,out pack);
      string icon=Field(item,"Icon");
@@ -161,7 +160,7 @@ internal static class BuilderCatalog {
      catalog.Items.Add(new QuestCatalog.Entry{
       Effects=Modifiers(item,catalog.Definitions),Icon=images==null?null:copied[icon],Name=name,ML=level,Kind=Kind(item),Source=source,Other=match==null,
       Pack=string.IsNullOrWhiteSpace(pack)?null:pack,
-      Quest=match?.Name??(label.Length==0?"Unknown source":label)
+      Quest=match?.Label??(label.Length==0?"Unknown source":label)
      });
     }
    }catch(Exception ex){throw new InvalidDataException(Path.GetFileName(file)+": "+ex.Message,ex);}

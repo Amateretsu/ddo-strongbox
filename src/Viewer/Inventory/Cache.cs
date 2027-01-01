@@ -142,6 +142,8 @@ class Cache {
    return BitConverter.ToString(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(identity.ToUpperInvariant()))).Replace("-","");
  }
  internal bool ReadErrors {get;private set;}
+ internal bool MissingRoot {get;private set;}
+ internal bool NeedsSetup=>MissingRoot||(!ReadErrors&&Rows.Count==0);
  public int CharacterCount=>Rows.Where(x=>x.Owner!=null).Select(x=>new{x.World,x.Owner}).Distinct().Count();
  Bonus.Parser bonuses=new Bonus.Parser();
  readonly JavaScriptSerializer parser=new JavaScriptSerializer{MaxJsonLength=int.MaxValue};
@@ -178,8 +180,14 @@ class Cache {
    AddRecords(data.Values,owner,location,world);
  }
  public Cache(){
-   if(!Directory.Exists(Root))throw new IOException("Trove folder missing at "+Root);
-   foreach(string server in Directory.GetDirectories(Root)){
+   string[] servers;
+   try{servers=Directory.GetDirectories(Root);}
+   catch(DirectoryNotFoundException){
+    MissingRoot=ReadErrors=true;
+    Notes.Add("Trove folder missing at "+Root);
+    return;
+   }
+   foreach(string server in servers){
     int id=0;
     foreach(string folder in Directory.GetDirectories(server).OrderBy(s=>s)){
      var files=Directory.GetFiles(folder,"*.json").Where(f=>Path.GetFileName(f)=="account.json"||f.EndsWith("-inventory.json")||f.EndsWith("-bank.json")).ToArray();

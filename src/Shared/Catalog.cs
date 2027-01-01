@@ -8,6 +8,11 @@ using System.Web.Script.Serialization;
 public sealed class QuestCatalog {
  public int Version {get;set;}
  public List<Entry> Items {get;set;}
+ public List<Location> Locations {get;set;}
+ public sealed class Location {
+  public string Label {get;set;}
+  public string Pack {get;set;}
+ }
  public Dictionary<string,string> Definitions {get;set;}
  public class Modifier {
   public string Key,Target,Bonus,Rank;
@@ -34,6 +39,7 @@ public sealed class QuestCatalog {
    if(stream.Length>Limit)throw new InvalidDataException("Catalog exceeds 64 MB.");
    var catalog=Serializer().Deserialize<QuestCatalog>(reader.ReadToEnd());
    if(catalog?.Version!=1||catalog.Items==null||catalog.Items.Count==0||
+    catalog.Locations?.Any(l=>string.IsNullOrWhiteSpace(l?.Label))==true||
     catalog.Items.Any(i=>i==null||string.IsNullOrWhiteSpace(i.Name)||i.ML<0||i.Kind==null||
      i.Source==null||string.IsNullOrWhiteSpace(i.Quest)))
     throw new InvalidDataException("Unrecognized or incomplete DDO Strongbox catalog.");

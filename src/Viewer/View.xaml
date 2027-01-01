@@ -192,6 +192,8 @@
    <TextBlock Name="Status" FontSize="13" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="15,0,0,0"/>
   </DockPanel>
  </Border>
+ <TextBlock Name="TroveSetup" DockPanel.Dock="Top" Margin="20,10,20,0" TextWrapping="Wrap" Visibility="Collapsed"
+  Foreground="{DynamicResource Ink}" Text="Open your characters and banks in game with Trove enabled, then click Refresh. You can browse Quest Search and Collector now."/>
  <DockPanel Margin="16,10,16,12">
  <Border DockPanel.Dock="Top" Background="{DynamicResource Card}" Padding="14,12" CornerRadius="10" Margin="0,0,0,8">
   <DockPanel>

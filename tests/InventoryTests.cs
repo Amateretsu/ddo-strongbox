@@ -305,6 +305,32 @@ partial class View {
   Check(unreadable&&inventoryState==original&&db.Rows.Count==6,"Unreadable cache cannot replace good inventory with empty results");
   Load(EmptyCache(false),file);
   Check(db.Rows.Count==0&&grid.Items.Count==0,"Valid empty snapshot clears old inventory");
+  string savedRoot=Cache.Root;
+  try{
+   Cache.Root=Path.Combine(root,"Not installed");
+   bool missingRoot=false;
+   try{Load(new Cache(),file);}catch(IOException){missingRoot=true;}
+   Check(!missingRoot&&db.Rows.Count==0&&drops.Count==1&&!Directory.Exists(Cache.Root)&&
+    Get<TextBlock>("Status").Text.Contains("Trove"),"Missing Trove opens for catalog browsing without creating folders");
+   Check(catalogStatus.Contains("1 item ")&&!catalogStatus.Contains("1 items"),"Single-item catalog uses a singular count");
+   Check(Get<TextBlock>("TroveSetup").Visibility==Visibility.Visible&&
+    Controls<TextBlock>(Get<StackPanel>("ItemInfo")).Any(t=>t.Text=="No Trove inventory yet."),
+    "First-run details explain the empty cache instead of suggesting filter changes");
+   Get<Button>("Loot").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   Check(active?.Key=="quest","First run allows Quest Search");
+   active.Float.Close();
+   Get<Button>("Collector").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   Check(active?.Key=="collector","First run allows Collector");
+   active.Float.Close();
+   Cache.Root=savedRoot;
+   Load(new Cache(),file);
+   var before=inventoryState;
+   Check(Get<TextBlock>("TroveSetup").Visibility==Visibility.Collapsed,"Setup guidance clears when inventory arrives");
+   Cache.Root=Path.Combine(root,"Not installed");
+   bool retained=false;
+   try{Load(new Cache(),file);}catch(InvalidDataException){retained=true;}
+   Check(retained&&inventoryState==before&&db.Rows.Count==6,"Disappearing Trove preserves the last successful inventory");
+  }finally{Cache.Root=savedRoot;}
   Load(new Cache(),file);
   original=inventoryState;
   var broken=new Cache();broken.Rows.Add(null);
@@ -437,6 +463,11 @@ partial class View {
     settings.Float.Width=650;Detach(settings);settings.Float.UpdateLayout();
    }else w.UpdateLayout();
    CheckBox Category(Exclusion key)=>Controls<CheckBox>(settingsPage).Single(c=>Equals(c.Content,labels[key]));
+   var source=Controls<ComboBox>(settingsPage).SingleOrDefault(c=>c.Items.Contains("Built-in database"));
+   Check(source!=null&&source.Items.Contains("Locally converted database")&&source.Items.Contains("Automatic local import"),
+    theme+" settings offer three catalog sources");
+   Check(source.SelectedIndex==(theme=="Dark"?0:1),theme+" catalog choice survives reopening Settings");
+   source.SelectedIndex=theme=="Dark"?1:0;
    Category(Exclusion.Gem).IsChecked=false;
    switches[Exclusion.Augment].IsChecked=false;
    RememberCategories();
@@ -444,6 +475,7 @@ partial class View {
     theme+" settings merge dropdown and pending edits");
    Controls<Button>(settingsPage).Single(b=>Equals(b.Content,"Save settings")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
    var stored=serializer.Deserialize<Preferences>(File.ReadAllText(SettingsPath));
+   Check(stored.CatalogSource==(theme=="Dark"?Converted:BuiltIn),theme+" persists catalog choice on disk");
    Check(stored.VisibleCategories.Contains("Augment")&&stored.VisibleCategories.Contains("Gem")&&syncCategories==null,
     theme+" settings persist both changes and unsubscribe");
   }

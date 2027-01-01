@@ -17,19 +17,21 @@ sealed class Converter:Form {
   var data=BuilderCatalog.ConvertFolder(input.Trim().Trim('"'),output);
   data.Save(output);
   int other=data.Items.Count(x=>x.Other);
-  return $"{data.Items.Count:N0} items   /   {data.Items.Count-other:N0} quest or area   /   {other:N0} other   /   {data.Items.Count(x=>x.Icon!=null):N0} with icons\r\n"+
-   $"{data.Items.Count(x=>x.Pack==null):N0} without a pack   /   {data.Items.Sum(x=>x.Effects.Count):N0} effect records. Refresh DDO Strongbox.";
+  int count=data.Items.Count;
+  return $"{count:N0} {(count==1?"item":"items")}   /   {count-other:N0} quest or area   /   {other:N0} other   /   {data.Items.Count(x=>x.Icon!=null):N0} with icons\r\n"+
+   $"{data.Items.Count(x=>x.Pack==null):N0} without a pack   /   {data.Items.Sum(x=>x.Effects.Count):N0} effect records.\r\n"+
+   "In Settings choose Locally converted database. Save settings, then click Refresh in Inventory.";
  }
  Converter(){
   Text="DDO Strongbox Catalog Converter    "+Release.Version;
   Font=new Font("Segoe UI",10);AutoScaleMode=AutoScaleMode.Font;
   StartPosition=FormStartPosition.CenterScreen;
-  ClientSize=new Size(675,385);MinimumSize=Size;
+  ClientSize=new Size(675,425);MinimumSize=Size;
   BackColor=Color.FromArgb(24,26,30);ForeColor=Color.WhiteSmoke;
   Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
   var panel=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(24),ColumnCount=1,RowCount=8};
   Controls.Add(panel);
-  foreach(int h in new[]{42,52,28,46,27,42,56,42})panel.RowStyles.Add(new RowStyle(SizeType.Absolute,h));
+  foreach(int h in new[]{42,52,28,46,27,42,96,42})panel.RowStyles.Add(new RowStyle(SizeType.Absolute,h));
   Label Line(string s)=>new Label{Text=s,Dock=DockStyle.Fill,AutoEllipsis=true};
   var title=Line("Build a local quest catalog");title.Font=new Font(Font.FontFamily,16,FontStyle.Bold);
   panel.Controls.Add(title);
