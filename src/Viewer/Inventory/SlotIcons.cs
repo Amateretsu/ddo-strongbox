@@ -41,12 +41,16 @@ partial class View {
   return icons.ContainsKey(slot)?slot:"Misc";
  }
  static readonly Dictionary<string,BitmapSource> imageCache=new Dictionary<string,BitmapSource>();
+ static readonly System.Resources.ResourceManager bundledIcons=
+  typeof(View).Assembly.GetManifestResourceInfo("Strongbox.Icons.resources")==null?null:
+  new System.Resources.ResourceManager("Strongbox.Icons",typeof(View).Assembly);
+ static Stream OpenIcon(string key,string folder)=>
+  (Stream)bundledIcons?.GetStream(key,CultureInfo.InvariantCulture)??File.OpenRead(Path.Combine(folder,key+".png"));
  static Image LocalImage(string key,double size){
   if(key==null||key.Length!=64||!key.All(Uri.IsHexDigit))return null;
   if(!imageCache.TryGetValue(key,out var bitmap)){
    try{
-    var file=Path.Combine(QuestCatalog.Images(QuestCatalog.DefaultFile),key+".png");
-    using(var stream=File.OpenRead(file)){
+    using(var stream=OpenIcon(key,QuestCatalog.Images(QuestCatalog.DefaultFile))){
      if(stream.Length>4194304)return null;
      var img=new BitmapImage();img.BeginInit();
      img.StreamSource=stream;img.CacheOption=BitmapCacheOption.OnLoad;

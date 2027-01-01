@@ -25,6 +25,13 @@ try {
     # Intercept the compiler boundary. Never invoke a tool from a simulated SDK.
     $listing = @($line, "99.0.100 [$stage]", "100.0.100-preview.1 [$stage]")
     $resolved = $pin
+    Assert-BuildFailure 'Missing input catalog/catalog.json'
+    New-Item -ItemType Directory catalog | Out-Null
+    Set-Content catalog/catalog.json '{"Version":1,"Items":[{"Name":"Fixture","ML":1,"Kind":"Ring","Source":"Test","Quest":"Test"}]}' -Encoding ascii
+    Assert-BuildFailure 'Missing input catalog/Icons.resources'
+    $writer = [System.Resources.ResourceWriter]::new("$stage\catalog\Icons.resources")
+    try { $writer.AddResource('fixture',[IO.MemoryStream]::new([byte[]](1,2,3)),$true) }
+    finally { $writer.Close() }
     function dotnet {
         $global:LASTEXITCODE = 0
         switch ($args[0]) {
@@ -111,6 +118,15 @@ try {
         throw 'Expected explicit unknown revision in the isolated failure report'
     }
     Write-Output "PASS Inventory assertion rejected by runner and build ($expected)"
+    # Use the real SDK for the bundled build.
+    Remove-Item -LiteralPath Function:dotnet
+    & "$stage/build.ps1" -VerifyReproducible | Out-Null
+    $viewer = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes("$stage\dist\DDO-Strongbox.exe"))
+    if (!$viewer.GetManifestResourceInfo('Strongbox.Catalog.json')) { throw 'Missing bundled catalog' }
+    $resources = [System.Resources.ResourceManager]::new('Strongbox.Icons',$viewer)
+    $stream = $resources.GetStream('fixture',[Globalization.CultureInfo]::InvariantCulture)
+    try { if ($stream.Length -ne 3) { throw 'Missing bundled icon' } }
+    finally { $stream.Dispose() }
 } finally {
     Pop-Location
     if ((Split-Path $stage -Leaf) -eq $name) { Remove-Item -LiteralPath $stage -Recurse -Force }

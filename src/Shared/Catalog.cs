@@ -28,8 +28,8 @@ public sealed class QuestCatalog {
  public static string Images(string file)=>Path.Combine(Path.GetDirectoryName(file),"catalog-images");
  const int Limit=64*1024*1024;
  static JavaScriptSerializer Serializer()=>new JavaScriptSerializer{MaxJsonLength=Limit,RecursionLimit=12};
- public static QuestCatalog Read(string file){
-  using(var stream=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete))
+ public static QuestCatalog Read(string file)=>Read(new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete));
+ internal static QuestCatalog Read(Stream stream){
   using(var reader=new StreamReader(stream)){
    if(stream.Length>Limit)throw new InvalidDataException("Catalog exceeds 64 MB.");
    var catalog=Serializer().Deserialize<QuestCatalog>(reader.ReadToEnd());
