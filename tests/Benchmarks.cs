@@ -9,27 +9,35 @@ using System.Windows;
 using System.Windows.Threading;
 
 static class Benchmarks {
- [STAThread] static int Main(){
+ [STAThread] static int Main(string[] args){
   string root=Path.Combine(Path.GetTempPath(),"StrongboxBench-"+Guid.NewGuid().ToString("N"));
   Directory.CreateDirectory(root);
   try{
    Cache.Root=Path.Combine(root,"Trove");
    AppDomain.MonitoringIsEnabled=true;
    new Application();
-   View.Benchmark(root);
+   if(args.Length>1)throw new ArgumentException("Expected an optional new report path");
+   var samples=new List<object>();
+   var started=DateTime.UtcNow.ToString("O");
+   View.Benchmark(root,samples);
+   if(args.Length==1){
+    var report=new {schema=1,started,samples};
+    using(var output=new StreamWriter(new FileStream(args[0],FileMode.CreateNew,FileAccess.Write)))
+     output.Write(new JavaScriptSerializer().Serialize(report));
+   }
    return 0;
   }catch(Exception error){Console.Error.WriteLine(error);return 1;}
   finally{Directory.Delete(root,true);}
  }
 }
 partial class View {
- internal static void Benchmark(string root){
+ internal static void Benchmark(string root,List<object> samples){
   var view=new View{profileFolder=root};
   view.InitLayout(true);
   view.w.Width=1100;view.w.Height=700;view.w.Opacity=0;view.w.ShowActivated=false;view.w.ShowInTaskbar=false;
   view.w.Show();
   try{
-   foreach(int size in new[]{500,2500,10000})view.Measure(root,size);
+   foreach(int size in new[]{500,2500,10000})view.Measure(root,size,samples);
   }finally{view.w.Close();}
  }
  // Each character adds 250 items. Four copies per catalog entry at larger sizes.
@@ -61,7 +69,7 @@ partial class View {
    File.WriteAllText(Path.Combine(folder,character+"-bank.json"),json.Serialize(new{SchemaVersion=4,Server="World",Name=character}));
   }
  }
- void Measure(string root,int size){
+ void Measure(string root,int size,List<object> samples){
   string file=Path.Combine(root,"catalog.json");
   Fixture(file,size);
   void Flush(){
@@ -78,21 +86,33 @@ partial class View {
    if(db.Rows.Count!=size||drops.Count!=size/4||grid.Items.Count!=size)throw new Exception("Incomplete fixture");
   }
   double Median(List<double> values)=>values.OrderBy(n=>n).ElementAt(values.Count/2);
-  void Time(string label,int runs,Action work){
+  void Time(string label,int runs,Action work,Action verify=null){
    work();Flush();
    GC.Collect();GC.WaitForPendingFinalizers();GC.Collect();
    var times=new List<double>();var allocations=new List<double>();var commits=new List<double>();
    for(int i=0;i<runs;i++){
     long start=AppDomain.CurrentDomain.MonitoringTotalAllocatedMemorySize;
     var timer=Stopwatch.StartNew();work();Flush();timer.Stop();
-    allocations.Add((AppDomain.CurrentDomain.MonitoringTotalAllocatedMemorySize-start)/1048576.0);
+    allocations.Add(AppDomain.CurrentDomain.MonitoringTotalAllocatedMemorySize-start);
     times.Add(timer.Elapsed.TotalMilliseconds);commits.Add(ui);
+    verify?.Invoke();
    }
-   Console.WriteLine(FormattableString.Invariant($"{size} {label} median_ms={Median(times):F2} allocated_MiB={Median(allocations):F2}")+
-    (label=="refresh"?FormattableString.Invariant($" ui_ms={Median(commits):F2} retained_MiB={GC.GetTotalMemory(true)/1048576.0:F2}"):""));
+   var row=new Dictionary<string,object>{{"rows",size},{"operation",label},{"ms",times},{"bytes",allocations}};
+   string extra="";
+   if(label=="refresh"){
+    long heap=GC.GetTotalMemory(true);
+    row["ui_ms"]=commits;row["heap_bytes"]=heap;
+    extra=FormattableString.Invariant($" ui_ms={Median(commits):F2} retained_MiB={heap/1048576.0:F2}");
+   }
+   samples.Add(row);
+   Console.WriteLine(FormattableString.Invariant($"{size} {label} median_ms={Median(times):F2} allocated_MiB={Median(allocations)/1048576.0:F2}")+extra);
   }
   Time("refresh",3,Reload);
-  Time("name",7,()=>{Quick.Text=Quick.Text=="Azure"?"Amber":"Azure";});
+  Time("name",7,()=>{Quick.Text=Quick.Text=="Azure"?"Amber":"Azure";},()=>{
+   if(grid.Items.Count!=(Quick.Text=="Azure"?size/5:4*size/5)||
+      grid.Items.Cast<Item>().Any(x=>!x.Name.StartsWith(Quick.Text,StringComparison.Ordinal)))
+    throw new Exception("Incorrect name subset");
+  });
   Time("typing",7,()=>{
    foreach(string term in new[]{"A","Az","Azu","Azur","Azure"})Quick.Text=term;
    if(grid.Items.Count!=size/5)throw new Exception("Incorrect name results");
@@ -100,10 +120,25 @@ partial class View {
   Quick.Clear();
   Apply(new Query{Root=Rule.Group(false,Rule.Make("Minimum level","8","at least"),
    Rule.Group(true,Rule.Make("Effect","Strength","at least","5"),Rule.Make("Effect","Dexterity")))},null);
-  Time("advanced",7,()=>Filter());
+  int Strength(Item x)=>Math.Max(int.Parse(x.Effects[0].Name.Split('+').Last()),
+                               int.Parse(x.AugmentSlots[0].Effect.Name.Split('+').Last()));
+  // Every synthetic catalog entry grants Dexterity, satisfying the OR group.
+  var expected=new HashSet<Item>(db.Rows.Where(x=>x.MinimumLevel>=8));
+  Time("advanced",7,()=>Filter(),()=>{
+   if(grid.Items.Count!=expected.Count||!expected.SetEquals(grid.Items.Cast<Item>()))
+    throw new Exception($"Incorrect advanced filter results {grid.Items.Count} vs {expected.Count}");
+  });
   Apply(new Query(),null);
-  Time("rank",7,()=>SetSort("Strength","Any",!highFirst));
-  if(grid.Items.Count!=size||grid.Items.Cast<Item>().Any(x=>!x.SortRank.HasValue))throw new Exception("Incorrect ranks");
+  Time("rank",7,()=>SetSort("Strength","Any",!highFirst),()=>{
+   int previous=highFirst?int.MaxValue:int.MinValue;
+   if(grid.Items.Count!=size)throw new Exception("Incomplete ranking");
+   foreach(Item item in grid.Items){
+    int rank=Strength(item);
+    if(item.SortRank!=rank||(highFirst?rank>previous:rank<previous))throw new Exception("Incorrect ranks");
+    previous=rank;
+   }
+  });
+  expected.Clear();
   SetSort(null,null,true);
  }
 }

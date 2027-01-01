@@ -215,4 +215,5 @@ $report = [ordered]@{
     converter = [ordered]@{ flags = $converterFlags; sources = $converterSources; sha256 = $converterHash }
     verified = [ordered]@{ reproducible = [bool]$VerifyReproducible; tests = [bool]$Test; benchmark = [bool]$Benchmark }
 }
+if ($Benchmark) { $report.benchmarkSHA256 = (Get-FileHash -LiteralPath $bench).Hash }
 $report | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifest -Encoding utf8

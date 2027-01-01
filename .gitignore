@@ -55,6 +55,8 @@
 !/tests/Benchmarks.cs
 !/tests/test_release.py
 !/tests/test_security.py
+!/tests/performance.py
+!/tests/test_performance.py
 !/security/
 !/security/scan.py
 !/security/gitleaks.toml

@@ -144,6 +144,62 @@ Run the build script with -Benchmark to measure 500, 2,500 and 10,000 synthetic 
 
 Refresh time includes reading the cache, preparing the catalog and updating the window. The UI figure covers applying the prepared data and processing queued layout work. Allocations measure managed memory allocated during each operation. Retained memory measures the managed heap after collection. It excludes native process memory. Compare consecutive runs on the same desktop under similar load.
 
+#### Compare revisions
+
+Use one Windows desktop on AC power with stable display settings. Prepare
+two clean worktrees with identical benchmark sources and toolchains. If the
+base predates the harness, commit the harness and benchmark manifest support
+in a disposable local checkout. Record the original and measurement commits.
+Run this from each application root before comparing.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Test -VerifyReproducible -Benchmark
+```
+
+Create a desktop JSON file outside the checkout. Replace these examples with
+your hardware and settings. Use the Windows version in dist/build-info.json.
+Omit machine names and identifying paths.
+
+```json
+{"cpu":"model","memoryBytes":17179869184,"dpi":96,"resolution":"1920x1080",
+ "power":"AC Balanced","session":"console","windows":"10.0.26100.0"}
+```
+
+From the candidate checkout with Python 3.10+, substitute your paths.
+Use a fresh output directory each time and add `--reverse` on the second collection.
+
+```powershell
+python -B tests/performance.py collect ../base . ../desktop.json ../measurements
+python -B tests/performance.py compare ../measurements/session.json
+python -B -m unittest discover -s tests -p test_performance.py
+```
+
+Collection runs five alternating pairs of fresh processes. Reports include
+build identities, timestamps, CPU load and 93 measured iterations per process.
+Fixture assertions must pass. A failed collection can leave partial files.
+Only a complete session is comparable. The benchmark executable also accepts
+a single unused file path for standalone raw JSON output.
+
+Keys combine row count, operation and metric, for example `10000/refresh/ms`.
+Units are milliseconds and bytes. Ranges describe run medians on each side.
+Delta is the median paired candidate-minus-base change. Percent compares the
+two medians and is null for a zero base. Positive values mean increased cost.
+Paired changes and percentages are also included.
+
+No default budgets apply. For a local experiment, `compare --budgets FILE`
+reads a JSON object mapping selected keys to arrays of absolute and percentage
+tolerances, in that order. The larger limit applies, using the base median.
+A suspect result requires four of five paired changes and the median change
+to exceed it. Equality passes. Fewer exceedances are inconclusive. Other
+metrics are observational. Incomplete evidence exits 2. Timings are advisory.
+
+For refresh, catalog, filter, rank or WPF changes, attach sanitized comparisons
+to the PR. Repeat suspect or inconclusive sessions with reversed order. Confirm
+a regression only after two suspect sessions under comparable conditions.
+Investigate and retest or document maintainer approval with the affected metric,
+impact, justification, owner, issue and expiry. Recalibrate when the harness,
+hardware or toolchain changes. Keep traces private and outside release assets.
+
 ## Release process
 
 1. Merge features through normal pull requests to main. Leave the version unchanged and put release notes immediately below the changelog title. The workflow checks that a main push belongs to an exact merged PR. Direct pushes, ordinary PR checks and manual runs build only.
