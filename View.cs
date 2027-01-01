@@ -93,7 +93,7 @@ partial class View {
   w.IsEnabled=false;
   Get<TextBlock>("Status").Text="Reading Trove…";
   try{Load(await Task.Run(()=>new Cache()));}
-  catch(Exception e){Get<Button>("Notes").IsEnabled=db!=null;Get<TextBlock>("Status").Text="Could not refresh"; MessageBox.Show(w,e.Message,"Vault");}
+  catch(Exception e){Get<Button>("Notes").IsEnabled=db!=null;Get<TextBlock>("Status").Text="Could not refresh"; MessageBox.Show(w,e.Message,"DDO Strongbox");}
   finally{w.IsEnabled=true;}
  }
  void Load(Cache cache){
@@ -122,7 +122,7 @@ partial class View {
   var body=new StackPanel{Margin=new Thickness(22,20,22,24),MaxWidth=925};
   var scroll=new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
    HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Background=Theme.Brush("Paper")};
-  var win=new Window{Title="Vault — Cache Coverage",Owner=w,Content=scroll,FontSize=14,Width=790,Height=660,
+  var win=new Window{Title="DDO Strongbox — Cache Coverage",Owner=w,Content=scroll,FontSize=14,Width=790,Height=660,
    MinWidth=420,MinHeight=330,WindowStartupLocation=WindowStartupLocation.CenterOwner,
    Background=Theme.Brush("Paper"),Foreground=Theme.Brush("Ink")};
   TextBlock Copy(string text,string tone="Ink",int size=14,bool bold=false)=>new TextBlock{
@@ -154,7 +154,7 @@ partial class View {
      Background=Theme.Brush("Panel"),Padding=new Thickness(12,9,12,9),Margin=new Thickness(0,10,0,0),
      Child=Copy(notice)});
    }
-   var advice=Copy("Vault shows records saved by Trove across all accounts, before inventory filters. Blank values are unknown. To update missing bank records, open those tabs in game, let Trove save, then refresh here.","Muted");
+   var advice=Copy("DDO Strongbox shows records saved by Trove across all accounts, before inventory filters. Blank values are unknown. To update missing bank records, open those tabs in game, let Trove save, then refresh here.","Muted");
    advice.Margin=new Thickness(0,12,0,0);reports.Children.Add(advice);
    body.Children.Add(Card(reports));
    var source=new StackPanel();
@@ -196,7 +196,7 @@ partial class View {
   QuestCatalog catalog;
   try{
    if(!File.Exists(QuestCatalog.DefaultFile)){
-    catalogStatus="No catalog. Run Vault-Catalog-Converter.exe, then click Refresh in Inventory.";
+    catalogStatus="No catalog. Run DDO-Strongbox-Catalog-Converter.exe, then click Refresh in Inventory.";
     return;
    }
    localCatalog=catalog=QuestCatalog.Read(QuestCatalog.DefaultFile);
@@ -228,7 +228,7 @@ partial class View {
  }
  Window LootWindow(){
   var host=new DockPanel{Background=Theme.Brush("Paper")};
-  var win=new Window{Foreground=Theme.Brush("Ink"),Title="Vault — Quest Search",Owner=w,Resources=w.Resources,Width=Math.Min(1280,w.ActualWidth),Height=Math.Min(820,w.ActualHeight),MinWidth=800,MinHeight=550,WindowStartupLocation=WindowStartupLocation.CenterOwner,Content=new Border{Padding=new Thickness(16),Background=Theme.Brush("Paper"),Child=host},FontSize=14,Background=Theme.Brush("Paper")};
+  var win=new Window{Foreground=Theme.Brush("Ink"),Title="DDO Strongbox — Quest Search",Owner=w,Resources=w.Resources,Width=Math.Min(1280,w.ActualWidth),Height=Math.Min(820,w.ActualHeight),MinWidth=800,MinHeight=550,WindowStartupLocation=WindowStartupLocation.CenterOwner,Content=new Border{Padding=new Thickness(16),Background=Theme.Brush("Paper"),Child=host},FontSize=14,Background=Theme.Brush("Paper")};
   void Top(UIElement v){DockPanel.SetDock(v,Dock.Top);host.Children.Add(v);}
   Top(new TextBlock{Text="Quest Search",FontSize=23,FontWeight=FontWeights.SemiBold,Foreground=Theme.Brush("Accent")});
   var info=Caption(catalogStatus);
@@ -443,7 +443,7 @@ partial class View {
   DockPanel.SetDock(title,Dock.Top);DockPanel.SetDock(note,Dock.Top);DockPanel.SetDock(hint,Dock.Bottom);
   host.Children.Add(title);host.Children.Add(note);host.Children.Add(hint);
   var table=CopyTable();table.ItemsSource=rows;host.Children.Add(table);
-  OpenPane("compare:"+item.Name+" / ML "+item.MinimumLevel,()=>new Window{Foreground=Theme.Brush("Ink"),Title="Vault — Compare copies",Owner=w,Resources=w.Resources,Width=Math.Min(1140,w.ActualWidth),Height=415,WindowStartupLocation=WindowStartupLocation.CenterOwner,Content=host,FontSize=14,Background=Theme.Brush("Paper")});
+  OpenPane("compare:"+item.Name+" / ML "+item.MinimumLevel,()=>new Window{Foreground=Theme.Brush("Ink"),Title="DDO Strongbox — Compare copies",Owner=w,Resources=w.Resources,Width=Math.Min(1140,w.ActualWidth),Height=415,WindowStartupLocation=WindowStartupLocation.CenterOwner,Content=host,FontSize=14,Background=Theme.Brush("Paper")});
  }
 
 
@@ -621,7 +621,7 @@ partial class View {
   try{
    if(File.Exists(path))saved=new Dictionary<string,Query>(serializer.Deserialize<Dictionary<string,Query>>(File.ReadAllText(path)),StringComparer.OrdinalIgnoreCase);
    foreach(var q in saved.Values){q.World=q.World?.Replace(" \u00b7 "," / ");q.Root.Upgrade();}
-  }catch(Exception ex){blocked=true;MessageBox.Show("Could not read saved queries. The file will be left unchanged.\n"+ex.Message,"Vault");}
+  }catch(Exception ex){blocked=true;MessageBox.Show("Could not read saved queries. The file will be left unchanged.\n"+ex.Message,"DDO Strongbox");}
  }
  void Store(string name,Query q){
   if(blocked)throw new IOException("Saved queries could not be loaded. Check "+path);
@@ -646,7 +646,7 @@ partial class View {
  }
  void DeleteQuery(string name){
   savedMenu.IsOpen=false;
-  if(MessageBox.Show(w,"Delete saved query “"+name+"”?","Vault",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+  if(MessageBox.Show(w,"Delete saved query “"+name+"”?","DDO Strongbox",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
   try{
    Store(name,null);
    if(Fields.Equal(current,name)){current=null;Get<TextBlock>("Current").Text="";}
@@ -684,7 +684,7 @@ partial class View {
 
  void Save(){
   if(db==null)return;
-  if(!query.Root.Valid(lists)){MessageBox.Show(w,"Complete each rule before saving.","Vault");return;}
+  if(!query.Root.Valid(lists)){MessageBox.Show(w,"Complete each rule before saving.","DDO Strongbox");return;}
   var panel=new StackPanel{Margin=new Thickness(20)};
   var dialog=new Window{Foreground=Theme.Brush("Ink"),Owner=w,Resources=w.Resources,Title="Save query",WindowStartupLocation=WindowStartupLocation.CenterOwner,SizeToContent=SizeToContent.Height,Width=440,ResizeMode=ResizeMode.NoResize,Content=panel,FontSize=14,Background=Theme.Brush("Paper")};
   panel.Children.Add(Caption("Query name"));
@@ -698,7 +698,7 @@ partial class View {
   OpenPane("query",()=>dialog,true);
   void Commit(){
   string name=input.Text.Trim();
-  if(saved.ContainsKey(name)&&MessageBox.Show(Window.GetWindow(panel)??w,"Replace saved query “"+name+"”?","Vault",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
+  if(saved.ContainsKey(name)&&MessageBox.Show(Window.GetWindow(panel)??w,"Replace saved query “"+name+"”?","DDO Strongbox",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
   try{Store(name,query);current=name;Get<TextBlock>("Current").Text=name;dialog.Close();}
   catch(Exception ex){MessageBox.Show(w,ex.Message,"Could not save");}
   }
@@ -721,6 +721,6 @@ partial class View {
     new System.Windows.Input.MouseWheelEventHandler(ShiftWheel));
    var v=new View();
    v.ReadPreferences();v.InitLayout(false);v.ReadExceptions();v.ReadSaved();v.ReadViews();v.w.Loaded+=async(s,e)=>await v.Refresh();app.Run(v.w);
-  }catch(Exception ex){MessageBox.Show(ex.Message,"Vault");}
+  }catch(Exception ex){MessageBox.Show(ex.Message,"DDO Strongbox");}
  }
 }

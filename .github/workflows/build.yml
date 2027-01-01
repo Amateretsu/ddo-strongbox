@@ -28,19 +28,19 @@ jobs:
       - name: Package matching source and notices
         shell: pwsh
         run: |
-          git archive --format=zip --output=dist/Vault-source.zip HEAD
+          git archive --format=zip --output=dist/DDO-Strongbox-source.zip HEAD
           if ($LASTEXITCODE) { throw 'Could not archive source' }
           Copy-Item LICENSE, NOTICE.md, BRANDING.md, THIRD-PARTY-NOTICES.md -Destination dist
       - uses: actions/upload-artifact@v7
         with:
-          name: Vault-Windows
+          name: DDO-Strongbox-Windows
           if-no-files-found: error
           path: |
-            dist/Vault-Inventory.exe
-            dist/Vault-Inventory.exe.sha256
-            dist/Vault-Catalog-Converter.exe
-            dist/Vault-Catalog-Converter.exe.sha256
-            dist/Vault-source.zip
+            dist/DDO-Strongbox.exe
+            dist/DDO-Strongbox.exe.sha256
+            dist/DDO-Strongbox-Catalog-Converter.exe
+            dist/DDO-Strongbox-Catalog-Converter.exe.sha256
+            dist/DDO-Strongbox-source.zip
             dist/LICENSE
             dist/NOTICE.md
             dist/BRANDING.md
@@ -55,12 +55,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: Vault-Windows
+          name: DDO-Strongbox-Windows
       - name: Verify and create unpublished prerelease
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sha256sum --check Vault-Inventory.exe.sha256 Vault-Catalog-Converter.exe.sha256
-          gh release create "$GITHUB_REF_NAME" Vault-Inventory.exe Vault-Inventory.exe.sha256 Vault-Catalog-Converter.exe Vault-Catalog-Converter.exe.sha256 Vault-source.zip LICENSE NOTICE.md BRANDING.md THIRD-PARTY-NOTICES.md \
+          sha256sum --check DDO-Strongbox.exe.sha256 DDO-Strongbox-Catalog-Converter.exe.sha256
+          gh release create "$GITHUB_REF_NAME" DDO-Strongbox.exe DDO-Strongbox.exe.sha256 DDO-Strongbox-Catalog-Converter.exe DDO-Strongbox-Catalog-Converter.exe.sha256 DDO-Strongbox-source.zip LICENSE NOTICE.md BRANDING.md THIRD-PARTY-NOTICES.md \
             --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease \
-            --title "Vault $GITHUB_REF_NAME" --notes "The corresponding MPL 2.0 source is attached as Vault-source.zip. See NOTICE.md for licensing and BRANDING.md for the Vault identity." --generate-notes
+            --title "DDO Strongbox $GITHUB_REF_NAME" --notes "The corresponding MPL 2.0 source is attached as DDO-Strongbox-source.zip. See NOTICE.md for licensing and BRANDING.md for the DDO Strongbox identity." --generate-notes

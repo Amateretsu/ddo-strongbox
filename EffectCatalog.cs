@@ -202,7 +202,7 @@ internal sealed class EffectCatalog {
    owned.TryGetValue(canonical,out int count);
    Records.Add(new Record{Name=label,Canonical=canonical,Owned=count,Local=Edits.ContainsKey(label),
     Types=string.Join(", ",types.OrderBy(t=>t)),Unmapped=types.Contains("Unknown"),
-    Origin=string.Join(" / ",new[]{roots.Contains(label)?"Vault":null,discovered.Contains(label)?"Trove":null,imported.Contains(label)?"V2":null,Edits.ContainsKey(label)?"Local":null}.Where(s=>s!=null))});
+    Origin=string.Join(" / ",new[]{roots.Contains(label)?"DDO Strongbox":null,discovered.Contains(label)?"Trove":null,imported.Contains(label)?"V2":null,Edits.ContainsKey(label)?"Local":null}.Where(s=>s!=null))});
   }
   Names=Records.Select(r=>r.Canonical).Distinct(CI).OrderBy(n=>n,CI).ToArray();
  }

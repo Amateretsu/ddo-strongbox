@@ -36,7 +36,7 @@ public sealed class QuestCatalog {
    if(catalog?.Version!=1||catalog.Items==null||catalog.Items.Count==0||
     catalog.Items.Any(i=>i==null||string.IsNullOrWhiteSpace(i.Name)||i.ML<0||i.Kind==null||
      i.Source==null||string.IsNullOrWhiteSpace(i.Quest)))
-    throw new InvalidDataException("Unrecognized or incomplete Vault catalog.");
+    throw new InvalidDataException("Unrecognized or incomplete DDO Strongbox catalog.");
    return catalog;
   }
  }

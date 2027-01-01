@@ -18,10 +18,10 @@ sealed class Converter:Form {
   data.Save(output);
   int other=data.Items.Count(x=>x.Other);
   return $"{data.Items.Count:N0} items   /   {data.Items.Count-other:N0} quest or area   /   {other:N0} other   /   {data.Items.Count(x=>x.Icon!=null):N0} with icons\r\n"+
-   $"{data.Items.Count(x=>x.Pack==null):N0} without a pack   /   {data.Items.Sum(x=>x.Effects.Count):N0} effect records. Refresh Vault.";
+   $"{data.Items.Count(x=>x.Pack==null):N0} without a pack   /   {data.Items.Sum(x=>x.Effects.Count):N0} effect records. Refresh DDO Strongbox.";
  }
  Converter(){
-  Text="Vault Catalog Converter    "+Release.Version;
+  Text="DDO Strongbox Catalog Converter    "+Release.Version;
   Font=new Font("Segoe UI",10);AutoScaleMode=AutoScaleMode.Font;
   StartPosition=FormStartPosition.CenterScreen;
   ClientSize=new Size(675,385);MinimumSize=Size;

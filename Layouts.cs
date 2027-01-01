@@ -33,7 +33,7 @@ partial class View {
     selector.ToolTip="Switch layout";
    }catch(Exception err){
     selector.ToolTip="Could not save layout. "+err.Message;
-    if(!test)MessageBox.Show(w,selector.ToolTip.ToString(),"Vault");
+    if(!test)MessageBox.Show(w,selector.ToolTip.ToString(),"DDO Strongbox");
    }
   };
   if(!test){selector.SelectedItem=Modes.Contains(prefs.Layout)?prefs.Layout:ReadLayout();Fold(prefs.Collapse);}

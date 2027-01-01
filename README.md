@@ -1,10 +1,12 @@
-﻿# Vault
+﻿# DDO Strongbox
 
-Vault is a Windows inventory viewer for Dungeons & Dragons Online. It reads Dungeon Helper's Trove cache locally. This is an independent project.
+DDO Strongbox is a Windows inventory viewer for Dungeons & Dragons Online. It reads Dungeon Helper's Trove cache locally. This is an independent project.
+
+Upgrading from Vault? The app continues to read the same VaultTrove folder. Keep that folder in place. Update any shortcuts to the new executable.
 
 ## Use
 
-Run Vault-Inventory.exe on Windows with .NET Framework 4.8. Open your characters and banks in the game with Trove installed, then click Refresh in Vault. Missing cache records can leave gaps.
+Run DDO-Strongbox.exe on Windows with .NET Framework 4.8. Open your characters and banks in the game with Trove installed, then click Refresh in DDO Strongbox. Missing cache records can leave gaps.
 
 - Search by item name or use Quick to select slots, categories and an inclusive ML range. Enter a value or drag a handle. Press Enter to apply typed changes or Escape to undo a pending edit.
 - Advanced supports nested rules and saved queries. Hidden categories apply in either mode.
@@ -12,29 +14,29 @@ Run Vault-Inventory.exe on Windows with .NET Framework 4.8. Open your characters
 
 ## Convert a local DDOBuilderV2 installation
 
-1. Start Vault-Catalog-Converter.exe and browse to DDOBuilderV2, its DataFiles directory or a checkout containing Output\DataFiles.
+1. Start DDO-Strongbox-Catalog-Converter.exe and browse to DDOBuilderV2, its DataFiles directory or a checkout containing Output\DataFiles.
 2. Choose Convert catalog. This reads Quests.xml and Items\*.item and optional ItemBuffs.xml, then copies only referenced images from ItemImages. It does not modify the source files or download data.
-3. Start Vault or click Refresh on Inventory. Run the converter again after updating DDOBuilderV2. The converter replaces the previous catalog after validation. Previously copied icons can remain in the local cache.
+3. Start DDO Strongbox or click Refresh on Inventory. Run the converter again after updating DDOBuilderV2. The converter replaces the previous catalog after validation. Previously copied icons can remain in the local cache.
 
 The catalog stores item names, levels, types, drop locations, quest or source labels, pack assignments and local image keys. It includes structured item effects and excludes descriptions and sets. Run the current converter again to add effects to an older catalog.
 
 ## Effect catalog
 
-Settings → Manage effects opens the local editor. Filter by Unmapped to review unknown bonus types. Choose a default type or merge a label into another effect, then save. Reset removes the selected override. Vault saves these edits in effect-overrides.json beside the catalog. Refresh discovers new Trove effects even without a converted catalog.
+Settings → Manage effects opens the local editor. Filter by Unmapped to review unknown bonus types. Choose a default type or merge a label into another effect, then save. Reset removes the selected override. DDO Strongbox saves these edits in effect-overrides.json beside the catalog. Refresh discovers new Trove effects even without a converted catalog.
 
-The effect picker includes unowned effects. Explicit Trove types take priority over local defaults and built-in mappings. Vault uses matching V2 data to fill unambiguous gaps. Other types remain Unknown. Only exact item name and minimum level matches can add V2-only effects. Check entries marked V2 against the actual item because variants can differ.
+The effect picker includes unowned effects. Explicit Trove types take priority over local defaults and built-in mappings. DDO Strongbox uses matching V2 data to fill unambiguous gaps. Other types remain Unknown. Only exact item name and minimum level matches can add V2-only effects. Check entries marked V2 against the actual item because variants can differ.
 
 ## Quest matching
 
-Both dropdowns have their own search field. The separate global item and quest search spans all packs. Vault matches the longest complete quest or area name before a comma or at the end of the source. Other records keep their full drop text and appear under Other. A pack requires an XML assignment or an exact pack label. Unknown packs stay unassigned. The converter preserves every item record, including items with no location.
+Both dropdowns have their own search field. The separate global item and quest search spans all packs. DDO Strongbox matches the longest complete quest or area name before a comma or at the end of the source. Other records keep their full drop text and appear under Other. A pack requires an XML assignment or an exact pack label. Unknown packs stay unassigned. The converter preserves every item record, including items with no location.
 
 Only exact item names and levels assign a catalog icon, quest or pack to cached gear. Missing levels appear as possible matches. Missing or conflicting icons use generic symbols. No catalog, game images or DDOBuilder files are supplied in this project. Keep generated files private.
 
-For scripted use, run the converter with --convert followed by the input directory and an optional absolute output JSON path. Wait for exit code 0 for success, 1 for conversion errors or 2 for invalid arguments. Vault reads only the default catalog location.
+For scripted use, run the converter with --convert followed by the input directory and an optional absolute output JSON path. Wait for exit code 0 for success, 1 for conversion errors or 2 for invalid arguments. DDO Strongbox reads only the default catalog location.
 
 ## Local data
 
-Vault reads %LOCALAPPDATA%\DungeonHelperData\plugins\Trove. The converter saves catalog.json and catalog-images in %LOCALAPPDATA%\VaultTrove. Vault saves preferences, queries, views, layout and Always Show exceptions in %LOCALAPPDATA%\VaultTrove. Queries may contain character and server names. Keep both folders and any personal screenshots out of public issues and commits.
+DDO Strongbox reads %LOCALAPPDATA%\DungeonHelperData\plugins\Trove. The converter saves catalog.json and catalog-images in %LOCALAPPDATA%\VaultTrove. DDO Strongbox saves preferences, queries, views, layout and Always Show exceptions in %LOCALAPPDATA%\VaultTrove. Queries may contain character and server names. Keep both folders and any personal screenshots out of public issues and commits.
 
 ## Build
 
@@ -42,7 +44,7 @@ Use 64-bit Windows with .NET Framework 4.8 and a stable .NET SDK 8 or later. Fro
 
     powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 
-The build writes dist\Vault-Inventory.exe and dist\Vault-Catalog-Converter.exe with individual SHA-256 checksums. No Trove cache is required to compile. Both executables are unsigned.
+The build writes dist\DDO-Strongbox.exe and dist\DDO-Strongbox-Catalog-Converter.exe with individual SHA-256 checksums. No Trove cache is required to compile. Both executables are unsigned.
 
 ## Release process
 
@@ -57,8 +59,8 @@ The Git ignore list allows only the intended project files. Add new source files
 
 ## License and branding
 
-Vault's C# source, XAML, build script and release workflow are licensed under the [Mozilla Public License 2.0](LICENSE). The [distribution notice](NOTICE.md) explains how to obtain source for a binary release.
+DDO Strongbox's C# source, XAML, build script and release workflow are licensed under the [Mozilla Public License 2.0](LICENSE). The [distribution notice](NOTICE.md) explains how to obtain source for a binary release.
 
-The Vault name and Strongbox artwork are reserved under the [branding policy](BRANDING.md). The XAML implementation remains MPL-covered. See [third-party notices](THIRD-PARTY-NOTICES.md) for the separately treated quest catalog and game references.
+The DDO Strongbox name and Strongbox artwork are reserved under the [branding policy](BRANDING.md). The XAML implementation remains MPL-covered. See [third-party notices](THIRD-PARTY-NOTICES.md) for the separately treated quest catalog and game references.
 
 For local distribution, include the matching source archive, license and notices alongside the executable. The GitHub workflow packages them automatically.

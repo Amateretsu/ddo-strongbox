@@ -73,7 +73,7 @@ partial class View {
   if(existing!=null){SelectPane(existing);return;}
   if(compact&&prompt!=null){if(prompt.Detached)prompt.Float.Activate();return;}
   var win=create();
-  var p=new Pane{Key=key,Label=win.Title.Replace("Vault — ",""),Float=win,
+  var p=new Pane{Key=key,Label=win.Title.Replace("DDO Strongbox — ",""),Float=win,
    Content=(FrameworkElement)win.Content,Previous=active,Prompt=compact};
   win.Content=null;
   if(win.Resources!=w.Resources)win.Resources=w.Resources;

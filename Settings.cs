@@ -31,7 +31,7 @@ partial class View {
    }
   }catch(Exception error){
    unreadableSettings=true;
-   MessageBox.Show("Could not load settings. The original file will be preserved.\n"+error.Message,"Vault");
+   MessageBox.Show("Could not load settings. The original file will be preserved.\n"+error.Message,"DDO Strongbox");
   }
   foreach(var entry in switches)entry.Value.IsChecked=!prefs.VisibleCategories.Contains(entry.Key.ToString());
   query.Gems=prefs.Sockets;
@@ -70,7 +70,7 @@ partial class View {
   back.Margin=new Thickness(20,14,18,14);back.Padding=new Thickness(13,8,13,8);
   title.Children.Add(back);
   title.Children.Add(new TextBlock{Text="Settings",FontSize=22,VerticalAlignment=VerticalAlignment.Center,FontWeight=FontWeights.SemiBold,Foreground=Theme.Brush("Ink")});
-  title.Children.Add(new TextBlock{Text="Vault   "+Release.Version,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,0,22,0),Foreground=Theme.Brush("Accent")});
+  title.Children.Add(new TextBlock{Text="DDO Strongbox   "+Release.Version,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,0,22,0),Foreground=Theme.Brush("Accent")});
   DockPanel.SetDock(title,Dock.Top);layout.Children.Add(title);
   var footer=new DockPanel{Margin=new Thickness(20,12,20,16),MaxWidth=864};
   DockPanel.SetDock(footer,Dock.Bottom);layout.Children.Add(footer);
@@ -88,7 +88,7 @@ partial class View {
   var manage=Btn("Manage effects",()=>{if(library!=null)OpenPane("effect-catalog",CatalogWindow);});
   manage.HorizontalAlignment=HorizontalAlignment.Left;manage.IsEnabled=library!=null;
   catalogCard.Children.Add(manage);
-  var general=Card("Startup","These defaults apply when you open Vault. Saved queries keep their own socket settings.");
+  var general=Card("Startup","These defaults apply when you open DDO Strongbox. Saved queries keep their own socket settings.");
   var row=new UniformGrid{Columns=2,Margin=new Thickness(0,0,0,8)};general.Children.Add(row);
   ComboBox Choice(string label,string[] values){
    var stack=new StackPanel{Margin=new Thickness(0,0,10,0)};
@@ -106,7 +106,7 @@ partial class View {
   }
   var collapse=Toggle(general,"Start with the filter builder collapsed");
   var sockets=Toggle(general,"Include socketed augments in effect searches and sorting");
-  var inventory=Card("Hide from inventory","Saved changes apply now and on startup. Vault also remembers changes made in the inventory dropdown.");
+  var inventory=Card("Hide from inventory","Saved changes apply now and on startup. DDO Strongbox also remembers changes made in the inventory dropdown.");
   var categories=new UniformGrid{Columns=3};
   inventory.Children.Add(categories);
   var checks=new Dictionary<Exclusion,CheckBox>();

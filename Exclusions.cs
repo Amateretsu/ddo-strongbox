@@ -180,7 +180,7 @@ partial class View {
   List<HiddenRecord> Snapshot()=>hiddenRows.Select(x=>new HiddenRecord{Item=x,Category=labels[x.Category],Reason=WhyHidden(x)})
     .OrderBy(r=>r.Item.Name).ThenBy(r=>r.Item.Owner).ToList();
   var host=new DockPanel{Background=Theme.Brush("Paper")};
-  var win=new Window{Foreground=Theme.Brush("Ink"),Title="Vault — Hidden items",Owner=w,Resources=w.Resources,
+  var win=new Window{Foreground=Theme.Brush("Ink"),Title="DDO Strongbox — Hidden items",Owner=w,Resources=w.Resources,
     Width=Math.Min(1240,w.ActualWidth),Height=Math.Min(720,w.ActualHeight),MinWidth=750,MinHeight=360,
     WindowStartupLocation=WindowStartupLocation.CenterOwner,FontSize=14,
     Content=new Border{Background=host.Background,Padding=new Thickness(16),Child=host}};

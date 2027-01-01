@@ -19,7 +19,7 @@ partial class View {
  }
  Window CatalogWindow(){
   var host=new DockPanel{Margin=new Thickness(18)};
-  var win=new Window{Title="Vault — Effect Catalog",Owner=w,Width=1010,Height=700,
+  var win=new Window{Title="DDO Strongbox — Effect Catalog",Owner=w,Width=1010,Height=700,
    MinWidth=650,MinHeight=480,WindowStartupLocation=WindowStartupLocation.CenterOwner,
    FontSize=14,Background=Theme.Brush("Paper"),Foreground=Theme.Brush("Ink"),Content=host};
   void Top(UIElement element){DockPanel.SetDock(element,Dock.Top);host.Children.Add(element);}

@@ -23,7 +23,7 @@ partial class View {
    if(exceptions==null||exceptions.Any(k=>k==null||string.IsNullOrEmpty(k.Name)))throw new InvalidDataException("Missing item name");
   }catch(Exception error){
    exceptions=new List<ExceptionKey>();exceptionError=true;
-   MessageBox.Show(w,"Could not read Always Show exceptions. Your file will stay unchanged.\n"+error.Message,"Vault");
+   MessageBox.Show(w,"Could not read Always Show exceptions. Your file will stay unchanged.\n"+error.Message,"DDO Strongbox");
   }
  }
  bool Exempt(Item x)=>exceptions.Any(k=>k.Matches(x));

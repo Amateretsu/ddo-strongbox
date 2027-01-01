@@ -56,7 +56,7 @@ partial class View {
    ApplyView(views.Saved.FirstOrDefault(x=>x.Name==views.Active)??original);
   }catch(Exception err){
    invalidViews=true;views=new ViewStore();ApplyView(original);
-   MessageBox.Show(w,"Could not load views. The saved file will remain unchanged.\n"+err.Message,"Vault");
+   MessageBox.Show(w,"Could not load views. The saved file will remain unchanged.\n"+err.Message,"DDO Strongbox");
   }
  }
  bool StoreViews(List<InventoryView> savedViews,string active){
