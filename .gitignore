@@ -54,6 +54,14 @@
 !/tests/FeatureTests.cs
 !/tests/Benchmarks.cs
 !/tests/test_release.py
+!/tests/test_security.py
+!/security/
+!/security/scan.py
+!/security/gitleaks.toml
+!/security/analyze.py
+!/security/rules.globalconfig
+!/security/exceptions.json
+!/SECURITY.md
 !/CHANGELOG.md
 !/README.md
 !/.gitignore

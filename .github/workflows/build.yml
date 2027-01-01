@@ -14,10 +14,27 @@ jobs:
   release-tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 0
+      - name: Scan tracked files and introduced commits
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          STRONGBOX_GITLEAKS_ARCHIVE: ${{ runner.temp }}/gitleaks.tar.gz
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o "$STRONGBOX_GITLEAKS_ARCHIVE"
+          options=()
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            options=(--base "${PR_BASE:?}" --head "${PR_HEAD:?}")
+          elif [[ "$GITHUB_REF_TYPE" == branch && "$BEFORE" =~ ^[0-9a-f]{40}$ && "$BEFORE" != 0000000000000000000000000000000000000000 ]]; then
+            options=(--base "$BEFORE" --head "$GITHUB_SHA")
+          fi
+          python3 -B security/scan.py "${options[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -B -m unittest discover -s tests -p test_security.py
       - name: Check proposed version changes against the PR base
         if: github.event_name == 'pull_request' && github.base_ref == 'main'
         run: python3 .github/bump.py check
@@ -41,7 +58,7 @@ jobs:
       branch: ${{ steps.plan.outputs.branch }}
       head: ${{ steps.plan.outputs.head }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
       - id: proposer
@@ -66,11 +83,11 @@ jobs:
       (needs.version.result == 'skipped' || needs.version.result == 'success') }}
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           global-json-file: global.json
       - name: Test compiler selection and build failure paths
@@ -120,7 +137,7 @@ jobs:
           }
       - name: Retain regression evidence even on failure
         if: always() && hashFiles('dist/regression-results.json') != ''
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: Strongbox-regression-results
           path: dist/regression-results.json
@@ -129,7 +146,7 @@ jobs:
         shell: powershell
         run: ./tests/verify_catalog.ps1
       - name: Retain build diagnostics separately from release assets
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: Strongbox-build-info
           if-no-files-found: error
@@ -140,7 +157,7 @@ jobs:
           git archive --format=zip --output=dist/DDO-Strongbox-source.zip HEAD
           if ($LASTEXITCODE) { throw 'Could not archive source' }
           Copy-Item LICENSE, NOTICE.md, BRANDING.md, THIRD-PARTY-NOTICES.md -Destination dist
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: DDO-Strongbox-Windows
           if-no-files-found: error
@@ -165,7 +182,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -196,13 +213,13 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         if: needs.version.outputs.tag != ''
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
           path: source
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: DDO-Strongbox-Windows
       - name: Verify checksums and publish merged PRs
