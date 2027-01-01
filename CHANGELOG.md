@@ -1,5 +1,11 @@
 # Vault release history
 
+## 0.1.0-beta.21
+
+- Quest Search opens with None selected and empty results. Choose None to clear the quest selection.
+- Typing suggests quest, source and item names across all packs. Click or use the arrow keys and Enter for an exact selection.
+- Cached comparison flags and a short pause before updating the full results reduce work during typing.
+
 ## 0.1.0-beta.20
 
 - Build your own local catalog with the separate Vault Catalog Converter. Select a DDOBuilderV2 folder and click Convert catalog, then refresh Inventory.

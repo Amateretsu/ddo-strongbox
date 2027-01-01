@@ -8,7 +8,7 @@ Run Vault-Inventory.exe on Windows with .NET Framework 4.8. Open your characters
 
 - Search by item name or use Quick to select slots, categories and an inclusive ML range. Enter a value or drag a handle. Press Enter to apply typed changes or Escape to undo a pending edit.
 - Advanced supports nested rules and saved queries. Hidden categories apply in either mode.
-- Quest Search, pack filters and item pictures use an optional local catalog. Inventory works without it.
+- Quest Search, pack filters and item pictures use an optional local catalog. Inventory works without it. Quest Search opens on None. Type to search globally and select a specific suggestion by click or with the arrows and Enter. Escape closes suggestions first, then clears the search.
 
 ## Convert a local DDOBuilderV2 installation
 

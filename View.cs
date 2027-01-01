@@ -115,14 +115,23 @@ partial class View {
   SetupQuick();Apply(query,current);
  }
 
+ sealed class DropChoice {
+  public readonly string Name,Key,Type;
+  public readonly bool IsItem,Other;
+  public DropChoice(string name,bool item,bool other){
+   Name=name;Key=NormalName(name);IsItem=item;Other=other;
+   Type=item?"Item":other?"Source":"Quest";
+  }
+ }
  public class Drop : QuestCatalog.Entry {
+  internal string ItemKey,QuestKey;
   public string GroupName=>Other?"Other / "+Quest:Quest;
   public string PackLabel=>Pack??"Unassigned";
   public List<Item> Exact,Possible;
   public string Status=>Exact.Count>0?Exact.Count+" cached"+(Possible.Count>0?" + ?":""):Possible.Count>0?"Possible":"Not cached";
   public string Best=>Exact.Any(x=>Power(x)>0)?"+"+Exact.Max(Power):"";
   public string Reaper=>string.Join(" / ",Exact.Select(x=>x.Reaper).Where(s=>s!="").Distinct());
-  public string Review=>Flag(Exact).Contains("Trade-off")?"Trade-off":Flag(Exact).Contains("Different")?"Compare":"";
+  public string Review {get;set;}
  }
  List<Drop> drops;
  string catalogStatus;
@@ -155,6 +164,9 @@ partial class View {
     if(d.Quest!="Unknown source")x.Quests.Add(d.GroupName);
     if(d.Pack!=null)x.Packs.Add(d.Pack);
    }
+   d.ItemKey=NormalName(d.Name);d.QuestKey=NormalName(d.Quest);
+   string flag=Flag(d.Exact);
+   d.Review=flag.Contains("Trade-off")?"Trade-off":flag.Contains("Different")?"Compare":"";
    drops.Add(d);
   }
   catalogStatus=$"Local catalog   /   {drops.Count:N0} items   /   All cached characters and banks";
@@ -170,15 +182,10 @@ partial class View {
   var pack=new ComboBox{Width=228,Margin=Gap};
   var quest=new ComboBox{Width=255,Margin=Gap,IsEditable=false,IsTextSearchEnabled=true};
   bar.Children.Add(Caption("Pack"));bar.Children.Add(pack);bar.Children.Add(Caption("Quest / source"));bar.Children.Add(quest);
-  var search=new TextBox{Width=236,Padding=new Thickness(7,4,7,4),Margin=Gap,VerticalContentAlignment=VerticalAlignment.Center,ToolTip="Search all quest and item names (Ctrl+F). Esc clears the search."};
+  var search=new TextBox{Width=236,Padding=new Thickness(7,4,7,4),Margin=Gap,VerticalContentAlignment=VerticalAlignment.Center,ToolTip="Search all quest and item names (Ctrl+F). Use arrows and Enter to select. Esc dismisses suggestions or clears the search."};
   System.Windows.Automation.AutomationProperties.SetName(search,"Search all quests and items");
   bar.Children.Add(Caption("Find quest or item"));bar.Children.Add(search);
   var clear=Btn("Clear",()=>{search.Clear();search.Focus();});bar.Children.Add(clear);
-  host.PreviewKeyDown+=(sender,e)=>{
-   if(e.Key==System.Windows.Input.Key.F&&System.Windows.Input.Keyboard.Modifiers==System.Windows.Input.ModifierKeys.Control){search.Focus();search.SelectAll();e.Handled=true;}
-   if(e.Key==System.Windows.Input.Key.Escape&&search.Text.Length>0){search.Clear();e.Handled=true;}
-  };
-  host.Loaded+=(sender,e)=>search.Focus();
   var count=Caption("");count.Margin=new Thickness(0,10,0,7);Top(count);
   var gridPanel=new Grid();
   gridPanel.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1.4,GridUnitType.Star),MinHeight=95});
@@ -202,46 +209,154 @@ partial class View {
    Dividers(label);Dividers(note);
    table.ItemsSource=d.Exact.Concat(d.Possible).ToList();
   };
+  // Keep suggestions independent of the two grids. Delay only the expensive grid updates.
+  var suggestions=new ListBox{Focusable=false,MaxHeight=300,Width=378,Resources=w.Resources,
+    Background=Theme.Brush("Card"),BorderBrush=Theme.Brush("Edge"),Foreground=Theme.Brush("Ink")};
+  ScrollViewer.SetHorizontalScrollBarVisibility(suggestions,ScrollBarVisibility.Disabled);
+  var popup=new Popup{PlacementTarget=search,Placement=PlacementMode.Bottom,VerticalOffset=3,
+    HorizontalOffset=-142,Child=suggestions,Focusable=false,StaysOpen=true,AllowsTransparency=true};
+  System.Windows.Automation.AutomationProperties.SetName(suggestions,"Matching quests, sources and items");
+  var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(140)};
+  bool rebuilding=false,committing=false;
+  DropChoice chosen=null;
+  List<DropChoice> options=new List<DropChoice>();
+  List<Drop> ordered=new List<Drop>();
+  void CloseHints(){popup.IsOpen=false;}
+  void Suggest(){
+   string term=NormalName(search.Text);
+   if(term.Length==0||!search.IsVisible||!search.IsKeyboardFocusWithin||chosen!=null){CloseHints();return;}
+   var names=options.Where(o=>o.Key.IndexOf(term,StringComparison.OrdinalIgnoreCase)>=0)
+    .OrderBy(o=>Fields.Equal(o.Key,term)?0:o.Key.StartsWith(term,StringComparison.OrdinalIgnoreCase)?1:2);
+   var result=new List<DropChoice>();
+   // Leave space for both quests and items when one kind has many hits.
+   var best=new List<DropChoice>();
+   int items=0,sources=0;
+   foreach(var option in names){
+    if(best.Count<8)best.Add(option);
+    if(option.IsItem?items<4:sources<4){
+     result.Add(option);
+     if(option.IsItem)items++;else sources++;
+    }
+    if(result.Count==8)break;
+   }
+   foreach(var extra in best)if(result.Count<8&&!result.Contains(extra))result.Add(extra);
+   suggestions.Items.Clear();
+   foreach(var option in result){
+    var row=new DockPanel();
+    row.Children.Add(new TextBlock{Text=option.Type,Width=66,FontSize=12,VerticalAlignment=VerticalAlignment.Center,Foreground=Theme.Brush("Muted")});
+    row.Children.Add(new TextBlock{Text=option.Name,TextTrimming=TextTrimming.CharacterEllipsis,Foreground=Theme.Brush("Ink")});
+    var hint=new ListBoxItem{Content=row,Tag=option,ToolTip=option.Name,Focusable=false,Cursor=System.Windows.Input.Cursors.Hand};
+    hint.PreviewMouseLeftButtonDown+=(s,e)=>{e.Handled=true;Accept(option);};
+    suggestions.Items.Add(hint);
+   }
+   popup.IsOpen=result.Count>0;
+  }
+  void Accept(DropChoice option){
+   timer.Stop();CloseHints();
+   chosen=option;committing=true;
+   search.Text=option.Name;search.CaretIndex=search.Text.Length;
+   committing=false;ShowList();search.Focus();
+  }
+  void UpdateControls(){
+   bool global=NormalName(search.Text).Length>0;
+   pack.IsEnabled=quest.IsEnabled=!global;
+   clear.IsEnabled=search.Text.Length>0;
+  }
   void ShowList(){
-   string q=quest.SelectedItem as string;
-   if(q==null)return;
-   string term=search.Text.Trim().Replace('’','\'');
-   bool global=term.Length!=0;
-   pack.IsEnabled=quest.IsEnabled=!global;clear.IsEnabled=search.Text.Length>0;
+   timer.Stop();UpdateControls();
+   string term=NormalName(search.Text);
+   bool global=term.Length>0;
    list.Columns[2].Visibility=global?Visibility.Visible:Visibility.Collapsed;
-   bool Has(string text)=>text.Replace('’','\'').IndexOf(term,StringComparison.OrdinalIgnoreCase)>=0;
-   var records=drops.Where(d=>global?(Has(d.Name)||Has(d.Quest)):(d.GroupName==q&&(pack.SelectedIndex==0||d.PackLabel==(string)pack.SelectedItem)))
-    .OrderBy(d=>global&&!Fields.Equal(d.Name,term)&&!Fields.Equal(d.Quest,term)?1:0)
-    .ThenBy(d=>d.Quest).ThenBy(d=>d.ML).ThenBy(d=>d.Name).ToList();
-   count.Text=(global?"Searching all packs and quests    /    ":"")+$"{records.Count} listed drops    /    {records.Count(d=>d.Exact.Count>0)} matched by name and ML    /    {records.Count(d=>d.Review!="")} to compare";
+   if(drops.Count==0||(!global&&quest.SelectedIndex<=0)){
+    list.ItemsSource=null;table.ItemsSource=null;
+    label.Text=note.Text="";
+    count.Text=drops.Count==0?"":"Choose a quest or source, or type a quest or item name.";
+    return;
+   }
+   var records=new List<Drop>();
+   var partial=new List<Drop>();
+   foreach(var d in ordered){
+    if(!global){
+     if(d.GroupName==(string)quest.SelectedItem&&(pack.SelectedIndex==0||d.PackLabel==(string)pack.SelectedItem))records.Add(d);
+    }else if(chosen!=null){
+     if(chosen.IsItem?Fields.Equal(d.ItemKey,chosen.Key):Fields.Equal(d.QuestKey,chosen.Key)&&d.Other==chosen.Other)records.Add(d);
+    }else if(Fields.Equal(d.ItemKey,term)||Fields.Equal(d.QuestKey,term))records.Add(d);
+    else if(d.ItemKey.IndexOf(term,StringComparison.OrdinalIgnoreCase)>=0||d.QuestKey.IndexOf(term,StringComparison.OrdinalIgnoreCase)>=0)partial.Add(d);
+   }
+   records.AddRange(partial);
+   var scope=chosen!=null?chosen.Type+"   /   All packs":global?"Searching all packs and quests":"";
+   count.Text=(global?scope+"    /    ":"")+$"{records.Count} listed drops    /    {records.Count(d=>d.Exact.Count>0)} matched by name and ML    /    {records.Count(d=>d.Review!="")} to compare";
    Dividers(count);list.ItemsSource=records;
    if(records.Count>0){list.SelectedIndex=0;list.ScrollIntoView(records[0]);}
-   else{label.Text="No matching quest or item names";note.Text="Try part of a name or clear the search to return to your selected quest.";table.ItemsSource=null;}
+   else{label.Text="No matching quest or item names";note.Text="Try part of a name or clear the search.";table.ItemsSource=null;}
   }
-  bool rebuilding=false;
   void Populate(){
    var selected=quest.SelectedItem as string;
-   var choices=drops.Where(d=>pack.SelectedIndex==0||d.PackLabel==(string)pack.SelectedItem)
-    .Select(d=>d.GroupName).Distinct().OrderBy(n=>n.StartsWith("Other / ")).ThenBy(n=>n).ToArray();
+   var choices=new[]{"None"}.Concat(ordered.Where(d=>pack.SelectedIndex==0||d.PackLabel==(string)pack.SelectedItem)
+    .Select(d=>d.GroupName).Distinct().OrderBy(n=>n.StartsWith("Other / ")).ThenBy(n=>n)).ToArray();
+   rebuilding=true;
    quest.ItemsSource=choices;
-   quest.SelectedIndex=choices.Length==0?-1:Math.Max(0,Array.IndexOf(choices,selected));
-   if(choices.Length==0){
-    list.ItemsSource=table.ItemsSource=null;
-    label.Text=note.Text=count.Text="";
-   }
+   quest.SelectedIndex=Math.Max(0,Array.IndexOf(choices,selected));
+   rebuilding=false;ShowList();
   }
   void Rebuild(){
+   CloseHints();timer.Stop();
+   ordered=drops.OrderBy(d=>d.Quest).ThenBy(d=>d.ML).ThenBy(d=>d.Name).ToList();
+   options=ordered.SelectMany(d=>new[]{new DropChoice(d.Name,true,false),new DropChoice(d.Quest,false,d.Other)})
+    .GroupBy(o=>new{o.Type,o.Key}).Select(g=>g.First()).OrderBy(o=>o.Name,StringComparer.OrdinalIgnoreCase).ToList();
    info.Text=catalogStatus;Dividers(info);
    var selected=pack.SelectedItem as string;
    var choices=new[]{"All packs"}.Concat(drops.Select(d=>d.PackLabel).Distinct().OrderBy(s=>s)).ToArray();
    rebuilding=true;
    pack.ItemsSource=choices;pack.SelectedIndex=Math.Max(0,Array.IndexOf(choices,selected));
-   rebuilding=false;bar.IsEnabled=drops.Count!=0;Populate();
+   bar.IsEnabled=drops.Count!=0;Populate();
   }
+  timer.Tick+=(s,e)=>ShowList();
   pack.SelectionChanged+=(s,e)=>{if(!rebuilding)Populate();};
-  quest.SelectionChanged+=(s,e)=>ShowList();
-  search.TextChanged+=(s,e)=>ShowList();
+  quest.SelectionChanged+=(s,e)=>{if(!rebuilding)ShowList();};
+  search.TextChanged+=(s,e)=>{
+   if(committing)return;
+   chosen=null;timer.Stop();UpdateControls();Suggest();
+   if(NormalName(search.Text).Length==0)ShowList();else timer.Start();
+  };
+  search.LostKeyboardFocus+=(s,e)=>CloseHints();
+  search.IsVisibleChanged+=(s,e)=>{if(!search.IsVisible)CloseHints();};
+  Window owner=null;
+  void Dismiss(object sender,EventArgs e)=>CloseHints();
+  host.Unloaded+=(s,e)=>{
+   CloseHints();timer.Stop();
+   if(owner!=null){owner.Deactivated-=Dismiss;owner.LocationChanged-=Dismiss;owner=null;}
+  };
+  host.Loaded+=(s,e)=>{
+   owner=Window.GetWindow(host);
+   if(owner!=null){owner.Deactivated+=Dismiss;owner.LocationChanged+=Dismiss;}
+   search.Focus();if(search.Text.Length!=0)ShowList();
+  };
+  host.PreviewMouseDown+=(s,e)=>{if(!search.IsMouseOver)CloseHints();};
+  host.PreviewKeyDown+=(s,e)=>{
+   if(e.Key==System.Windows.Input.Key.F&&System.Windows.Input.Keyboard.Modifiers==System.Windows.Input.ModifierKeys.Control){
+    search.Focus();search.SelectAll();e.Handled=true;return;
+   }
+   if(e.Key==System.Windows.Input.Key.Escape&&popup.IsOpen){CloseHints();e.Handled=true;return;}
+   if(e.Key==System.Windows.Input.Key.Escape&&search.Text.Length>0){search.Clear();e.Handled=true;return;}
+   if(!search.IsKeyboardFocusWithin)return;
+   if(e.Key==System.Windows.Input.Key.Down||e.Key==System.Windows.Input.Key.Up){
+    if(!popup.IsOpen)Suggest();
+    if(!popup.IsOpen)return;
+    int n=suggestions.Items.Count,i=suggestions.SelectedIndex;
+    suggestions.SelectedIndex=e.Key==System.Windows.Input.Key.Down?(i+1)%n:i<=0?n-1:i-1;
+    suggestions.ScrollIntoView(suggestions.SelectedItem);e.Handled=true;
+   }else if(e.Key==System.Windows.Input.Key.Enter){
+    if(popup.IsOpen){
+     var entry=(ListBoxItem)suggestions.Items[Math.Max(0,suggestions.SelectedIndex)];
+     Accept((DropChoice)entry.Tag);
+    }else ShowList();
+    e.Handled=true;
+   }
+  };
   Rebuild();reloadQuest=Rebuild;return win;
+
+
  }
 
 
