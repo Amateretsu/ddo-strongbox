@@ -70,7 +70,7 @@ Merge a pull request into main to publish a GitHub prerelease. Leave the beta nu
 
 The Windows job builds the tagged source with read access. Publication requires a successful build and checksum verification. Each prerelease includes both executables, SHA-256 checksums, matching source, license and notices. If another PR has already merged, the tag isolates the requested merge and version changes while main retains the newer work.
 
-Branch pushes, open PRs and manual runs build only. Closing an unmerged PR skips publication. Manually pushing a matching version tag retains the draft prerelease workflow. The Actions token needs permission to update main, create tags and publish releases. Repository rules must allow those operations.
+On a push to main, the workflow verifies that the commit matches a merged PR targeting main. Direct pushes, open PRs and manual runs build only. Closing an unmerged PR skips publication. Manually pushing a matching version tag retains the draft prerelease workflow. The Actions token needs permission to update main, create tags and publish releases. Repository rules must allow those operations.
 
 Retry a failed merge run from GitHub Actions to reuse its tag. Existing releases are preserved. If a partial draft exists, inspect its assets before publishing or retrying.
 
