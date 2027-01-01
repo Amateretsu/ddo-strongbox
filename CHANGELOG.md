@@ -1,6 +1,6 @@
 # DDO Strongbox release history
 
-- Refresh now keeps the last usable inventory on read failure. Cache Coverage flags skipped items so you can check partial results.
+- Refresh now keeps the last usable inventory on read failure. Cache Coverage flags skipped items so you can check partial results. (#3)
 - Open comparisons update after refresh and alias changes. Compare and Quest Search show account labels to help distinguish characters with the same name.
 - Saved searches follow the same account when its number changes. For older searches, confirm the current match and save the search again to remember it. Switching a presence rule back to a comparison now shows the current account number or leaves the field blank for a new selection.
 - Strongbox protects unreadable layouts and saved searches from accidental overwrites. Catalog validation now rejects entries with a missing minimum level and accepts an explicit level of zero.

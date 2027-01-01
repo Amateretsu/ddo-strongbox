@@ -11,55 +11,52 @@ permissions:
   contents: read
 
 jobs:
+  release-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Check proposed version changes against the PR base
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        run: python3 .github/bump.py check
+      - name: Test protected-branch release flow with local Git
+        run: python3 -B tests/test_release.py
+
   version:
+    needs: release-tests
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    concurrency:
+      group: strongbox-release-pr
+      cancel-in-progress: false
     permissions:
       contents: write
+      pull-requests: write
     outputs:
-      tag: ${{ steps.bump.outputs.tag }}
-      pr: ${{ steps.merge.outputs.pr }}
+      tag: ${{ steps.plan.outputs.tag }}
+      pr: ${{ steps.plan.outputs.pr }}
     steps:
-      - id: merge
-        name: Identify the merged PR for this main commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          for delay in 0 3 6; do
-            sleep "$delay"
-            pulls=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls")
-            pr=$(jq -r --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
-              .[] | select(.merged_at != null and .base.ref == "main" and
-              .base.repo.full_name == $repo and .merge_commit_sha == $sha) | .number
-            ' <<< "$pulls")
-            if [[ "$pr" =~ ^[1-9][0-9]*$ ]]; then
-              echo "pr=$pr" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-          done
-          echo "No merged PR matches this commit. Building without a release."
       - uses: actions/checkout@v6
-        if: steps.merge.outputs.pr != ''
         with:
           fetch-depth: 0
-      - id: bump
-        if: steps.merge.outputs.pr != ''
-        name: Commit project version and reserve the release tag
+      - id: plan
+        name: Open a release PR or validate its merge
         env:
-          MERGE_SHA: ${{ github.sha }}
-          PR_NUMBER: ${{ steps.merge.outputs.pr }}
-        run: python3 .github/bump.py
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/bump.py plan
 
   build:
-    needs: version
-    if: ${{ !cancelled() && (needs.version.result == 'skipped' || needs.version.result == 'success') }}
+    needs: [release-tests, version]
+    if: >-
+      ${{ !cancelled() && needs.release-tests.result == 'success' &&
+      (needs.version.result == 'skipped' || needs.version.result == 'success') }}
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ needs.version.outputs.tag || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Build both executables and run regression tests
         timeout-minutes: 10
@@ -105,6 +102,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
+        if: needs.version.outputs.tag != ''
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          path: source
       - uses: actions/download-artifact@v8
         with:
           name: DDO-Strongbox-Windows
@@ -116,7 +119,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          PR_NUMBER="${PR_NUMBER:-}"
           sha256sum --check DDO-Strongbox.exe.sha256 DDO-Strongbox-Catalog-Converter.exe.sha256
+          if [[ -n "$PR_NUMBER" ]]; then
+            (cd source && python3 .github/bump.py tag)
+          fi
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release $TAG already exists. Leaving its assets unchanged."
             exit 0
