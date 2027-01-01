@@ -22,6 +22,7 @@ public sealed class QuestCatalog {
   public List<Modifier> Effects {get;set;}
   public string Pack {get;set;}
   public string Quest {get;set;}
+  public string[] AdditionalQuests {get;set;}
   public string Name {get;set;}
   public string Kind {get;set;}
   public int ML {get;set;}=-1; // Missing levels must fail validation. Zero is valid.

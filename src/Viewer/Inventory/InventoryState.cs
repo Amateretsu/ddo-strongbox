@@ -111,8 +111,15 @@ partial class View {
     var review=ReviewCopies(d.Exact,out _);
     d.Review=review==ReviewKind.TradeOff?"Trade-off":review==ReviewKind.Compare?"Compare":"";
     AddDrop(d);
-    if(entry.Source.IndexOf(';')<0)continue;
+    if(entry.AdditionalQuests==null&&entry.Source.IndexOf(';')<0)continue;
     var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase){entry.Quest};
+    // Reviewed references use complete location labels. Never parse narrative
+    // text as a quest name or infer a pack from the primary source.
+    if(entry.AdditionalQuests!=null){
+     foreach(var label in entry.AdditionalQuests)
+      if(label!=null&&locations.TryGetValue(label,out var target)&&seen.Add(target.Label))
+       AddDrop(d.At(target));
+    }
     foreach(var part in entry.Source.Split(';').Skip(1)){
      var location=BuilderCatalog.Match(locations,part.Trim());
      if(location==null||!seen.Add(location.Label))continue;
