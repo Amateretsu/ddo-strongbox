@@ -1,5 +1,9 @@
 # DDO Strongbox release history
 
+## 0.1.0-beta.27
+
+- Hover tooltips now follow the selected theme and accent across the main window and pop-outs. Long text wraps inside a rounded card.
+
 ## 0.1.0-beta.26
 
 - Hover over effects, matched filters and sorted ranks to see their sources. Catalog effects now appear alongside cached effects without inline source labels.

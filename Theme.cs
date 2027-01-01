@@ -55,6 +55,10 @@ static class Theme {
  internal static void Apply(Window win,bool dark,string accent){
   Paint(dark,accent);
   foreach(var p in colors)win.Resources[p.Key]=new SolidColorBrush(p.Value.Color);
+  // Tooltips live in separate popup trees, including those opened by detached windows.
+  var app=Application.Current.Resources;
+  foreach(var key in new[]{"Ink","Card","Edge","Accent"})app["Tip"+key]=win.Resources[key];
+  app[typeof(ToolTip)]=win.Resources["StrongboxTooltip"];
   win.Background=Brush("Paper");win.Foreground=Brush("Ink");
  }
 }
