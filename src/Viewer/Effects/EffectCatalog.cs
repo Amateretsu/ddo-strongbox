@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
-using System.Web.Script.Serialization;
 
 // Preserve the original names for display and reversible, per-user edits.
 internal sealed class EffectCatalog {
@@ -28,7 +27,10 @@ internal sealed class EffectCatalog {
  internal string Error;
  readonly string file;
  static Dictionary<string,string> aliases=new Dictionary<string,string>(CI);
+ Dictionary<string,string> resolved=new Dictionary<string,string>(CI);
+ internal static void Activate(EffectCatalog catalog)=>aliases=catalog?.resolved??new Dictionary<string,string>(CI);
  internal static string Canonical(string name)=>name!=null&&aliases.TryGetValue(name,out var value)?value:name;
+ string Mapped(string name)=>name!=null&&resolved.TryGetValue(name,out var value)?value:name;
  internal static HashSet<string> AliasMatches(string term)=>new HashSet<string>(
   aliases.Where(pair=>pair.Key.Replace('’','\'').IndexOf(term,StringComparison.OrdinalIgnoreCase)>=0).Select(pair=>pair.Value),CI);
  static Dictionary<string,string> Resolve(Dictionary<string,Override> edits){
@@ -47,8 +49,9 @@ internal sealed class EffectCatalog {
  internal EffectCatalog(string folder){
   file=Path.Combine(folder,"effect-overrides.json");
   try{
-   if(File.Exists(file)){
-    foreach(var entry in new JavaScriptSerializer().Deserialize<Override[]>(File.ReadAllText(file))){
+   var entries=LocalFiles.ReadOptionalJson<Override[]>(file);
+   if(entries!=null){
+    foreach(var entry in entries){
      if(string.IsNullOrWhiteSpace(entry.Name)||(!string.IsNullOrEmpty(entry.Type)&&!Bonus.Types.Skip(1).Contains(entry.Type)))
       throw new InvalidDataException("Invalid mapping.");
      Edits.Add(entry.Name,entry);
@@ -63,12 +66,7 @@ internal sealed class EffectCatalog {
   if(string.IsNullOrEmpty(type)&&string.IsNullOrEmpty(alias))next.Remove(name);
   else next[name]=new Override{Name=name,Alias=alias,Type=type};
   Resolve(next);
-  Directory.CreateDirectory(Path.GetDirectoryName(file));
-  var tmp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
-  try{
-   File.WriteAllText(tmp,new JavaScriptSerializer().Serialize(next.Values.OrderBy(x=>x.Name).ToArray()));
-   if(File.Exists(file))File.Replace(tmp,file,null);else File.Move(tmp,file);
-  }finally{if(File.Exists(tmp))File.Delete(tmp);}
+  LocalFiles.WriteJson(file,next.Values.OrderBy(x=>x.Name).ToArray());
   Edits.Clear();foreach(var pair in next)Edits.Add(pair.Key,pair.Value);
  }
  static readonly Regex SplitWords=new Regex(@"(?<=[a-zA-Z])(?=[0-9]+$)|(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])");
@@ -110,10 +108,10 @@ internal sealed class EffectCatalog {
  }
  string LocalType(string label){
   if(Edits.TryGetValue(label,out var own)&&!string.IsNullOrEmpty(own.Type))return own.Type;
-  return Edits.TryGetValue(Canonical(label),out var target)?target.Type:null;
+  return Edits.TryGetValue(Mapped(label),out var target)?target.Type:null;
  }
  Bonus Normalize(Bonus raw){
-  string name=Canonical(raw.Label);
+  string name=Mapped(raw.Label);
   var type=raw.Type;
   if(!raw.Explicit){
    var local=LocalType(raw.Label);
@@ -123,7 +121,7 @@ internal sealed class EffectCatalog {
   return new Bonus{Label=name,Type=type,LocalDefault=!raw.Explicit&&!string.IsNullOrEmpty(LocalType(raw.Label)),Source=raw.Source,Value=raw.Value,V2=raw.V2,Explicit=raw.Explicit};
  }
  internal void Build(List<Item> items,QuestCatalog data){
-  aliases=Resolve(Edits);
+  resolved=Resolve(Edits);
   Records.Clear();
   var roots=new HashSet<string>(Bonus.Defaults.Keys,CI);
   var discovered=new HashSet<string>(CI);
@@ -190,9 +188,9 @@ internal sealed class EffectCatalog {
    }
   }
   var all=new HashSet<string>(roots,CI);
-  all.UnionWith(discovered);all.UnionWith(imported);all.UnionWith(Edits.Keys);all.UnionWith(aliases.Values);
+  all.UnionWith(discovered);all.UnionWith(imported);all.UnionWith(Edits.Keys);all.UnionWith(resolved.Values);
   foreach(string label in all.OrderBy(s=>s,CI)){
-   string canonical=Canonical(label);
+   string canonical=Mapped(label);
    var types=observed.TryGetValue(canonical,out var set)?new HashSet<string>(set,CI):new HashSet<string>(CI);
    if(types.Count==0){
     Bonus.Defaults.TryGetValue(canonical,out var verified);

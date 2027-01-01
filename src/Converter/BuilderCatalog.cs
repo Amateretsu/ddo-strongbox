@@ -92,14 +92,9 @@ internal static class BuilderCatalog {
   if(bytes[0]!=137||bytes[1]!=80||bytes[2]!=78||bytes[3]!=71)return null;
   string key;
   using(var sha=SHA256.Create())key=BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();
-  Directory.CreateDirectory(target);
   var dest=Path.Combine(target,key+".png");
   if(File.Exists(dest)&&File.ReadAllBytes(dest).SequenceEqual(bytes))return key;
-  var tmp=dest+Guid.NewGuid().ToString("N")+".tmp";
-  try{
-   File.WriteAllBytes(tmp,bytes);
-   if(File.Exists(dest))File.Replace(tmp,dest,null);else File.Move(tmp,dest);
-  }finally{if(File.Exists(tmp))File.Delete(tmp);}
+  LocalFiles.WriteBytes(dest,bytes);
   return key;
  }
  // V2's per-item BonusType can override a generic definition. Never parse DisplayText or Description1.

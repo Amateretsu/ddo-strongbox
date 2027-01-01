@@ -43,21 +43,40 @@ partial class View {
  IEnumerable<Bonus> SourceEffects(Item item)=>query.Gems?item.Built.Concat(item.Slotted):item.Built;
  List<Item> OrderResults(List<Item> rows){
   if(sortEffect==null)return rows;
+  var label=EffectCatalog.Canonical(sortEffect);
+  bool any=sortBonus=="Any";
   foreach(var x in rows){
-   var matches=SourceEffects(x).Where(b=>Fields.Equal(b.Label,EffectCatalog.Canonical(sortEffect))&&(sortBonus=="Any"||Fields.Equal(b.Type,sortBonus)))
-     .OrderByDescending(b=>b.Value).ToArray();
-   var match=matches.FirstOrDefault();
+   x.RankMatch=null;x.RankTies=null;
+   FindBest(x,x.Built,label,sortBonus);
+   if(query.Gems)FindBest(x,x.Slotted,label,sortBonus);
+   var match=x.RankMatch;
    x.SortRank=match?.Value;
    x.RankDisplay=match==null?"—":!match.Value.HasValue?"Present":("+"+match.Value+(match.Source.Contains("%")?"%":""));
-   x.RankTip=match==null?null:string.Join("\n\n",matches.Where(b=>b.Value==match.Value)
-    .Select(b=>b.Display+"\n"+Origin(x,b)).Distinct());
-   if(match!=null&&sortBonus=="Any"){
-    var types=matches.Where(b=>b.Value==match.Value).Select(b=>b.Type).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(t=>t);
-    x.RankDisplay+=" "+string.Join(" / ",types);
+   if(match!=null&&any){
+    x.RankDisplay+=" "+(x.RankTies==null?match.Type:string.Join(" / ",x.RankTies.Select(b=>b.Type)
+     .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(t=>t)));
    }
   }
   return rows.OrderBy(x=>x.SortRank.HasValue?0:x.RankDisplay=="—"?2:1)
     .ThenBy(x=>highFirst?-(long?)x.SortRank:(long?)x.SortRank).ToList();
+ }
+ // Only allocate a list when two matching effects actually tie.
+ static void FindBest(Item item,Bonus[] source,string label,string type){
+  foreach(var bonus in source){
+   if(!Fields.Equal(bonus.Label,label)||type!="Any"&&!Fields.Equal(bonus.Type,type))continue;
+   var best=item.RankMatch;
+   if(best==null||Nullable.Compare(bonus.Value,best.Value)>0){
+    item.RankMatch=bonus;item.RankTies=null;
+   }else if(bonus.Value==best.Value){
+    if(item.RankTies==null)item.RankTies=new List<Bonus>{best};
+    item.RankTies.Add(bonus);
+   }
+  }
+ }
+ static string RankTip(Item item){
+  string Tip(Bonus b)=>b.Display+"\n"+Origin(item,b);
+  if(item.RankMatch==null)return null;
+  return item.RankTies==null?Tip(item.RankMatch):string.Join("\n\n",item.RankTies.Select(Tip).Distinct());
  }
  Window SortPrompt(){
   var body=new StackPanel{Margin=new Thickness(18)};

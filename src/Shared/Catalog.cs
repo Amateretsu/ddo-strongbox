@@ -19,12 +19,12 @@ public sealed class QuestCatalog {
   public string Quest {get;set;}
   public string Name {get;set;}
   public string Kind {get;set;}
-  public int ML {get;set;}
+  public int ML {get;set;}=-1; // Missing levels must fail validation. Zero is valid.
   public string Source {get;set;}
   public string Icon {get;set;}
   public bool Other {get;set;}
  }
- public static string DefaultFile=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"VaultTrove","catalog.json");
+ public static string DefaultFile=>Path.Combine(LocalFiles.ProfileFolder,"catalog.json");
  public static string Images(string file)=>Path.Combine(Path.GetDirectoryName(file),"catalog-images");
  const int Limit=64*1024*1024;
  static JavaScriptSerializer Serializer()=>new JavaScriptSerializer{MaxJsonLength=Limit,RecursionLimit=12};
@@ -41,13 +41,6 @@ public sealed class QuestCatalog {
   }
  }
  public void Save(string file){
-  Directory.CreateDirectory(Path.GetDirectoryName(file));
-  string temp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
-  try{
-   File.WriteAllText(temp,Serializer().Serialize(this));
-   Read(temp);
-   if(File.Exists(file))File.Replace(temp,file,null);
-   else File.Move(temp,file);
-  }finally{if(File.Exists(temp))File.Delete(temp);}
+  LocalFiles.WriteText(file,Serializer().Serialize(this),temp=>Read(temp));
  }
 }

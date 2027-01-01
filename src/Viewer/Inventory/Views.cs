@@ -28,7 +28,7 @@ partial class View {
  ViewStore views=new ViewStore();
  InventoryView original;
  bool invalidViews;
- string ViewsFile=>Path.Combine(Path.GetDirectoryName(path),"views.json");
+ string ViewsFile=>Path.Combine(profileFolder,"views.json");
  string ColumnKey(DataGridColumn col)=>col==rankColumn?"@rank":col.SortMemberPath;
  InventoryView Snapshot(string name)=>new InventoryView{
   Name=name,Effect=sortEffect,Bonus=sortBonus,Descending=highFirst,
@@ -46,9 +46,9 @@ partial class View {
   Get<Button>("Views").ToolTip=(views.Active??"Default view")+"\nDrag headers to reorder. Resize at a header edge, then save a view.";
  }
  void ReadViews(){
-  if(!File.Exists(ViewsFile))return;
   try{
-   var file=serializer.Deserialize<ViewStore>(File.ReadAllText(ViewsFile));
+   var file=LocalFiles.ReadOptionalJson<ViewStore>(ViewsFile);
+   if(file==null)return;
    if(file.Saved.Any(x=>string.IsNullOrWhiteSpace(x.Name)||x.Columns==null||x.Sorts==null||x.Columns.Any(c=>c==null||c.Width<=0||c.Width>100000)))throw new InvalidDataException("Invalid view");
    foreach(var savedView in file.Saved)savedView.Effect=GameText.Label(savedView.Effect);
    views=file;
@@ -63,10 +63,7 @@ partial class View {
   try{
    if(invalidViews)throw new IOException("Check "+ViewsFile+" before editing views.");
    var next=new ViewStore{Saved=savedViews,Active=active};
-   Directory.CreateDirectory(Path.GetDirectoryName(ViewsFile));
-   string temp=ViewsFile+"."+Guid.NewGuid()+".tmp";
-   File.WriteAllText(temp,serializer.Serialize(next));
-   if(File.Exists(ViewsFile))File.Replace(temp,ViewsFile,null);else File.Move(temp,ViewsFile);
+   LocalFiles.WriteJson(ViewsFile,next);
    views=next;ViewHint();return true;
   }catch(Exception err){MessageBox.Show(w,err.Message,"Could not save views");return false;}
  }

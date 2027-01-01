@@ -7,16 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 
 partial class View {
- EffectCatalog library;
- QuestCatalog localCatalog;
  Action refreshEditor;
- void RefreshEffects(){
-  library=new EffectCatalog(Path.GetDirectoryName(path));
-  library.Build(db.Rows,localCatalog);
-  if(library.Error!=null)db.Notes.Add(library.Error);
-  lists["Effect"]=library.Names;
-  refreshEditor?.Invoke();
- }
  Window CatalogWindow(){
   var host=new DockPanel{Margin=new Thickness(18)};
   var win=new Window{Title="DDO Strongbox — Effect Catalog",Owner=w,Width=1010,Height=700,
@@ -51,13 +42,15 @@ partial class View {
   var status=Caption("");status.TextWrapping=TextWrapping.Wrap;
   EffectCatalog.Record Selected()=>list.SelectedItem as EffectCatalog.Record;
   void Commit(bool reset){
+   if(refreshing){status.Text="Wait for inventory refresh to finish before saving.";return;}
    var selected=Selected();if(selected==null)return;
    try{
     string alias=reset||Fields.Equal(selected.Name,wanted)?null:wanted;
     library.Change(selected.Name,alias,reset||type.SelectedIndex<=0?null:(string)type.SelectedItem);
     library.Build(db.Rows,localCatalog);
+    EffectCatalog.Activate(library);
     lists["Effect"]=library.Names;
-    Draw();reloadQuest?.Invoke();Update();
+    Draw();ReloadComparisons();Update();
     status.Text=reset?"Restored automatic mapping":"Saved locally";
    }catch(Exception ex){MessageBox.Show(Window.GetWindow(host)??w,ex.Message,"Effect catalog");}
   }

@@ -42,16 +42,21 @@ For scripted use, run the converter with --convert followed by the input directo
 
 DDO Strongbox reads %LOCALAPPDATA%\DungeonHelperData\plugins\Trove. The converter saves catalog.json and catalog-images in %LOCALAPPDATA%\VaultTrove. DDO Strongbox saves preferences, queries, views, layout and Always Show exceptions in %LOCALAPPDATA%\VaultTrove. Queries may contain character and server names. Keep both folders and any personal screenshots out of public issues and commits.
 
+Saved account filters use a local identifier derived from the Trove server and account folder names. The displayed number can change when account folders are added or removed. When opening an older query, check the suggested account before confirming. Save the query to remember your choice. If you change an older account rule from “is present” or “is missing” to a comparison, select the account if the field is blank. Strongbox leaves unconfirmed numbers blank and updates confirmed numbers when accounts move. A renamed or missing folder can make an account unavailable.
+
+If a saved query is damaged, Strongbox keeps the readable queries available and protects the file from edits. If a refresh fails, the previous inventory stays visible. Check Cache Coverage for records skipped during a partial read.
+
 ## Repository layout
 
 | Folder | Contents |
 | --- | --- |
 | [src/Viewer](src/Viewer) | Main window, quest search, tabs, settings and theme. Start with [View.xaml](src/Viewer/View.xaml) and [View.cs](src/Viewer/View.cs). |
-| [Inventory](src/Viewer/Inventory) | Trove cache reader, item details, slot icons and saved column views |
-| [Filters](src/Viewer/Filters) | Quick filters, advanced rules, hidden categories and Always Show exceptions |
+| [Inventory](src/Viewer/Inventory) | Cache reader, [snapshot preparation](src/Viewer/Inventory/InventoryState.cs), [refresh and rollback](src/Viewer/Inventory/Refresh.cs), coverage, comparisons, details, icons and saved views |
+| [Quest Search](src/Viewer/QuestSearch.cs) | Search suggestions, source selection and owned copies |
+| [Filters](src/Viewer/Filters) | [Inventory filtering](src/Viewer/Filters/InventoryFilter.cs), Quick filters, [rule builder](src/Viewer/Filters/RuleBuilder.cs), [saved queries](src/Viewer/Filters/SavedQueries.cs), exclusions and Always Show |
 | [Effects](src/Viewer/Effects) | Bonus parsing, catalog editor, effect picker and sorting |
 | [src/Converter](src/Converter) | Standalone DDOBuilderV2 import tool |
-| [src/Shared](src/Shared) | Catalog format and version information used by both executables |
+| [src/Shared](src/Shared) | Catalog schema, [local file handling](src/Shared/LocalFiles.cs) and version information for both executables |
 | [assets](assets) | Strongbox application icon |
 
 The root [build script](build.ps1) writes generated files to the ignored dist directory.
@@ -63,6 +68,24 @@ Use 64-bit Windows with .NET Framework 4.8 and a stable .NET SDK 8 or later. Fro
     powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 
 The build writes dist\DDO-Strongbox.exe and dist\DDO-Strongbox-Catalog-Converter.exe with individual SHA-256 checksums. No Trove cache is required to compile. Both executables are unsigned.
+
+Run the regression suite locally with
+
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Test
+
+The suite uses temporary Trove records, a temporary viewer profile and synthetic DDOBuilderV2 files. It runs the compiled converter and exercises WPF controls in a Windows desktop session. The Windows workflow runs these checks before packaging. A failure stops the build. The test executable stays out of release assets.
+
+### Reproducible builds
+
+Add -VerifyReproducible to rebuild the current sources in a clean folder and compare SHA-256 hashes of both executables. This includes uncommitted source edits. It does not contact GitHub. Combine it with -Test to run the regression suite too.
+
+Compiler selection uses the last stable SDK of version 8 or later listed by dotnet. The build logs the selected SDK, Roslyn version, C# compiler library hash and embedded XAML hash. Compare those values first if two builds differ. Matching local rebuilds only verify the current toolchain. Different compiler versions can emit different iterator cleanup code. Keep the repository LF line endings because View.xaml is embedded byte for byte.
+
+### Local performance checks
+
+Run the build script with -Benchmark to measure 500, 2,500 and 10,000 synthetic records with a matching catalog. The benchmark uses a temporary profile and an invisible WPF window. After warming up, it reports medians for three refreshes and seven repetitions of each search, filter and sort. The typing case applies five successive prefixes of Azure. The final three prefixes keep the same matches.
+
+Refresh time includes reading the cache, preparing the catalog and updating the window. The UI figure covers applying the prepared data and processing queued layout work. Allocations measure managed memory allocated during each operation. Retained memory measures the managed heap after collection. It excludes native process memory. Compare consecutive runs on the same desktop under similar load.
 
 ## Release process
 
