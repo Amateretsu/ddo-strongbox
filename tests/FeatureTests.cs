@@ -350,28 +350,40 @@ partial class View {
   old.Root.Upgrade();options["Equipment slot"]=new[]{"Chest"};
   Check(old.Root.WellFormed()&&old.Root.Valid(options,library),"Legacy slot upgrades before validation");
 
+ }
+ internal static void CheckMatches(string root){
   Scenario("Match collection");
+  var library=new EffectCatalog(root);
+  var exceptions=new List<ExceptionKey>();
   var exact=Gear("Ring",5);
   var partial=Gear("Amber Ring",5);
   var other=Gear("Band",5);
   var hidden=Gear("Hidden Ring",5);
   hidden.ItemType="Augment";hidden.Prepare("Server / 1","Tester","Inventory");
-  var outside=Gear("Outside Ring",5);outside.Prepare("Server / 1","Other","Inventory");
+  var outside=Gear("Outside Ring",5);outside.Prepare("Server / 1","Tester","Equipped");
   var rows=new[]{partial,other,hidden,outside,exact};
   foreach(var item in rows)item.SearchName=item.Name;
   var excluded=new HashSet<Exclusion>{Exclusion.Augment};
-  var before=query;
-  query=new Query{Owner="Tester"};
-  var hits=CollectMatches(rows,"ring",excluded,out var concealed,out int count);
-  Check(hits.SequenceEqual(new[]{exact,partial})&&concealed.SequenceEqual(new[]{hidden})&&count==3,
+  var query=new Query{Place="Inventory"};
+  var hits=InventoryMatches.Collect(rows,"ring",excluded,exceptions,query,library,null);
+  Check(hits.Visible.SequenceEqual(new[]{exact,partial})&&hits.Hidden.SequenceEqual(new[]{hidden})&&hits.FilteredCount==3,
    "Exact matches lead and the denominator includes eligible non-name matches");
   var exception=new ExceptionKey{Name=hidden.Name,ML=5};
   exceptions.Add(exception);
-  hits=CollectMatches(rows,"ring",excluded,out concealed,out count);
-  Check(hits.SequenceEqual(new[]{exact,partial,hidden})&&concealed.Count==0&&count==4,
+  hits=InventoryMatches.Collect(rows,"ring",excluded,exceptions,query,library,null);
+  Check(hits.Visible.SequenceEqual(new[]{exact,partial,hidden})&&hits.Hidden.Count==0&&hits.FilteredCount==4,
    "An exemption moves the hidden item and updates the denominator");
-  exceptions.Remove(exception);
-  query=before;
+  exceptions.Clear();
+  exact.EquipsTo=new[]{"Finger"};
+  var quick=new QuickSelection(new HashSet<string>{"Finger"},new HashSet<Exclusion>{Exclusion.Augment},5,5);
+  hits=InventoryMatches.Collect(rows,"",excluded,exceptions,query,library,quick);
+  Check(hits.Visible.SequenceEqual(new[]{exact})&&hits.Hidden.SequenceEqual(new[]{hidden})&&hits.FilteredCount==1,
+   "Quick filters combine slots and categories at the inclusive level boundary");
+  var range=new QuickSelection(new HashSet<string>(),new HashSet<Exclusion>(),5,5);
+  Check(range.Accept(exact)&&!range.Accept(Gear("Unknown",null))&&!range.Accept(Gear("Low",4))&&!range.Accept(Gear("High",6)),
+   "A restricted range excludes absent and out-of-range levels");
+  hits=InventoryMatches.Collect(Array.Empty<Item>(),"",excluded,exceptions,query,library,null);
+  Check(hits.Visible.Count==0&&hits.Hidden.Count==0&&hits.FilteredCount==0,"Empty input clears all match counts");
  }
  void CheckFiltering(string root){
   var gear=Gear("Vest",5);

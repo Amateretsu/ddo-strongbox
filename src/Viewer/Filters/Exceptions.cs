@@ -8,12 +8,6 @@ using System.Windows.Controls;
 using System.Windows.Input;
 
 partial class View {
- public class ExceptionKey {
-  public string Name {get;set;}
-  public int? ML {get;set;}
-  public string Rank=>ML.HasValue?"ML "+ML:"ML not recorded";
-  public bool Matches(Item x)=>Fields.Equal(Name,x.Name)&&ML==x.MinimumLevel;
- }
  List<ExceptionKey> exceptions=new List<ExceptionKey>();
  string ExceptionsFile=>Path.Combine(profileFolder,"always-show.json");
  bool exceptionError;
@@ -26,10 +20,7 @@ partial class View {
    MessageBox.Show(w,"Could not read Always Show exceptions. Your file will stay unchanged.\n"+error.Message,"DDO Strongbox");
   }
  }
- bool Exempt(Item x){
-  foreach(var key in exceptions)if(key.Matches(x))return true;
-  return false;
- }
+ bool Exempt(Item x)=>ExceptionKey.Exempt(exceptions,x);
  bool ChangeException(ExceptionKey key,bool add){
   try{
    if(exceptionError)throw new IOException("Check "+ExceptionsFile+" before editing exceptions.");

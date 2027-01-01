@@ -27,28 +27,6 @@ partial class View {
   busy=false;Draw();
  }
 
- List<Item> CollectMatches(Item[] ordered,string term,HashSet<Exclusion> hidden,
-  out List<Item> hiddenMatches,out int filteredCount){
-  var results=new List<Item>();
-  hiddenMatches=new List<Item>();
-  List<Item> exact=null;
-  filteredCount=0;
-  // Walk the pre-sorted snapshot once. Keep exact names first within each rank.
-  foreach(var x in ordered){
-   if(!(quickMode?query.InScope(x)&&QuickAccept(x):query.Accept(x,library)))continue;
-   bool excluded=hidden.Contains(x.Category)&&!Exempt(x);
-   if(!excluded)filteredCount++;
-   if(term.Length!=0&&x.SearchName.IndexOf(term,StringComparison.OrdinalIgnoreCase)<0)continue;
-   if(excluded){hiddenMatches.Add(x);continue;}
-   if(term.Length!=0&&Fields.Equal(x.SearchName,term)){
-    if(exact==null)exact=new List<Item>();
-    exact.Add(x);
-   }else results.Add(x);
-  }
-  if(exact!=null)results.InsertRange(0,exact);
-  return results;
- }
-
  bool updatingGrid;
  void Filter(bool nameOnly=false){
   if(busy||db==null)return;
@@ -57,13 +35,16 @@ partial class View {
   Get<TextBlock>("RuleCount").Text=quickMode?QuickSummary():!valid?"Incomplete rules":count==0?"No rules":count==1?"1 active rule":count+" active rules";
   IndicateRules();
   string term=NormalName(Quick.Text);
-  var hidden=Hidden();
-  var results=CollectMatches(valid?inventoryState.ordered:Array.Empty<Item>(),term,hidden,out hiddenRows,out int filteredCount);
+  var quick=quickMode?new QuickSelection(quickSlots,quickCategories,
+   limitedML?minML.Value:(double?)null,limitedML?maxML.Value:(double?)null):null;
+  var matches=InventoryMatches.Collect(valid?inventoryState.ordered:Array.Empty<Item>(),term,Hidden(),
+   exceptions,query,library,quick);
+  hiddenRows=matches.Hidden;
   reloadHidden?.Invoke();
   var review=Get<Button>("HiddenInfo");
   review.Content=hiddenRows.Count.ToString("N0")+" hidden  ▾";
   review.IsEnabled=true;
-  results=OrderResults(results);
+  var results=OrderResults(matches.Visible);
   // A longer prefix often selects the same rows. Keep their WPF containers.
   updatingGrid=true;
   try{
@@ -71,7 +52,7 @@ partial class View {
    grid.SelectedIndex=results.Count>0?0:-1;
    if(results.Count>0)grid.ScrollIntoView(grid.Items[0]);
   }finally{updatingGrid=false;}
-  Get<TextBlock>("Count").Text=valid?(term.Length==0?$"{results.Count:N0} of {db.Rows.Count:N0} records":$"{results.Count:N0} of {filteredCount:N0} filtered records"):"Complete each rule with a listed value or a number.";
+  Get<TextBlock>("Count").Text=valid?(term.Length==0?$"{results.Count:N0} of {db.Rows.Count:N0} records":$"{results.Count:N0} of {matches.FilteredCount:N0} filtered records"):"Complete each rule with a listed value or a number.";
   Detail();
  }
 }

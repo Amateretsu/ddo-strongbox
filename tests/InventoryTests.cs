@@ -20,7 +20,7 @@ static class InventoryTests {
   try{
    Directory.CreateDirectory(root);
    Cache.Root=Path.Combine(root,"Trove");
-   if(!partialOnly)View.CheckFieldChanges();
+   if(!partialOnly){View.CheckFieldChanges();View.CheckMatches(root);}
    new Application();
    if(partialOnly)View.RunPartialReads(root);
    else View.RunInventoryTests(root);
