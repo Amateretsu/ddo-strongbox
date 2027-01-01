@@ -54,9 +54,13 @@
 !/tests/FeatureTests.cs
 !/tests/Benchmarks.cs
 !/tests/test_release.py
+!/tests/verify_package.py
+!/tests/rehearse_profile.ps1
 !/tests/test_security.py
 !/tests/performance.py
 !/tests/test_performance.py
+!/tests/rule_pilot.py
+!/tests/test_rule_pilot.py
 !/security/
 !/security/scan.py
 !/security/gitleaks.toml

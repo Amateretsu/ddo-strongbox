@@ -1,5 +1,8 @@
 # DDO Strongbox release history
 
+- Strengthen rule matching tests and add a local pilot that checks whether the suite detects deliberate changes.
+- Add release package verification and a disposable profile recovery rehearsal for maintainers.
+
 ## 0.1.0-beta.40
 
 - Merged pull request #27.

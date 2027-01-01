@@ -272,8 +272,69 @@ class AutomaticReleaseTests(unittest.TestCase):
         self.assertIsNone(fn(self.pr, "feature/dev", self.sha, "strongbox"))
         self.assertEqual(fn(self.pr, BRANCH, self.sha, "strongbox"), 9)
 
+
+class PackageTests(unittest.TestCase):
+    def test_manifest_cannot_redirect_or_hide_a_changed_binary(self):
+        from verify_package import check_binary
+        with tempfile.TemporaryDirectory() as folder:
+            exe = Path(folder, "viewer.exe")
+            exe.write_bytes(b"abc")
+            digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+            manifest = exe.with_suffix(".exe.sha256")
+            manifest.write_text(digest + "  viewer.exe\n")
+            check_binary(exe, digest)
+            with self.assertRaises(ValueError):
+                check_binary(exe, "0"*64)
+            for name in ("converter.exe", "viewer.exe\nextra", "viewer.exe"):
+                manifest.write_text(digest + "  " + name)
+                if name == exe.name:
+                    exe.write_bytes(b"changed")
+                with self.assertRaises(ValueError):
+                    check_binary(exe, digest)
+
+
+class ReportTests(unittest.TestCase):
+    def test_reject_untrusted_reports_before_reading_assets(self):
+        import json
+        from verify_package import verify
+        sha = "a"*40
+        with tempfile.TemporaryDirectory() as folder, patch(
+                "verify_package.subprocess.check_output", return_value=sha):
+            path = Path(folder)
+            info = dict(environment=dict(revision=sha, dirty=False),
+                        verified=dict(tests=True, reproducible=True))
+            tests = dict(revision=sha, dirty=False, passed=1, groups={"a": 1},
+                         exitCode=0, failure=None)
+            for record, change in [(info["environment"], dict(dirty=True)),
+                                   (tests, dict(revision="f"*40)), (tests, dict(passed=2)),
+                                   (info["verified"], dict(reproducible=False))]:
+                with self.subTest(change=change), patch.dict(record, change):
+                    (path / "build-info.json").write_text(json.dumps(info))
+                    (path / "regression-results.json").write_text(json.dumps(tests))
+                    with self.assertRaisesRegex(ValueError, "clean reports|successful tests"):
+                        verify(path, path, sha)
+
+
 class PublishTests(unittest.TestCase):
-    def publish(self, pr=None, fail=False, existing=False):
+    def test_failed_build_blocks_even_an_existing_tag(self):
+        workflow = (ROOT / ".github/workflows/build.yml").read_text()
+        job = workflow.split("  release:\n", 1)[1].split("    runs-on:", 1)[0]
+        self.assertIn("needs: [version, build]", job)
+        condition = " ".join(job.split("if: >-", 1)[1].split())
+        self.assertEqual(condition, "${{ !cancelled() && needs.build.result == 'success' && "
+                         "(needs.version.outputs.tag != '' || "
+                         "(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))) }}")
+
+    def test_publication_failure_after_tag_is_visible(self):
+        failed = self.publish("5", create_error=True)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("python .github/bump.py tag", failed.stdout)
+        self.assertEqual(failed.stdout.count("gh release create"), 1)
+        retry = self.publish("5", existing=True)
+        self.assertEqual(retry.returncode, 0)
+        self.assertNotIn("gh release create", retry.stdout)
+
+    def publish(self, pr=None, fail=False, existing=False, create_error=False):
         # Run the workflow's Bash with stubbed external commands and no credentials.
         workflow = (ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
         script = textwrap.dedent(workflow.split("  release:\n", 1)[1].split("run: |\n", 1)[1])
@@ -283,13 +344,15 @@ python3() { echo "python $*"; }
 gh() {
   if [[ "$2" == view ]]; then return "$MISSING"; fi
   echo "gh $*"
+  return "$CREATE_ERROR"
 }
 """
         bash = "bash"
         if os.name == "nt":
             bash = str(Path(shutil.which("git")).parents[1] / "bin" / "bash.exe")
         env = {k: os.environ[k] for k in ("PATH", "SYSTEMROOT", "TEMP", "TMP") if k in os.environ}
-        env.update(TAG=TAG, GITHUB_REPOSITORY=REPO, FAIL=str(int(fail)), MISSING=str(int(not existing)))
+        env.update(CREATE_ERROR=str(int(create_error)), TAG=TAG, GITHUB_REPOSITORY=REPO,
+                   FAIL=str(int(fail)), MISSING=str(int(not existing)))
         if pr:
             env["PR_NUMBER"] = pr
         with tempfile.TemporaryDirectory() as temp:

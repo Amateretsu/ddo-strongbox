@@ -140,6 +140,54 @@ After a fresh Windows build, run `python -B security/analyze.py` to check
 both targets with the pinned SDK. See [SECURITY.md](SECURITY.md) for PR
 comparisons, offline verification, reporting and recovery.
 
+### Local rule-matching pilot
+
+Run from a clean application root on Windows with Python 3.10+, Git and
+the normal pinned build environment. The pilot uses committed files at HEAD.
+Use a fresh output directory outside the checkout for each run.
+
+```powershell
+python -B -m unittest discover -s tests -p test_rule_pilot.py
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Test -VerifyReproducible
+python -B tests/rule_pilot.py ../rule-results
+```
+
+To compare the original suite, use the same runner with a trusted ancestor
+that has identical shipping inputs. For the Phase 7 pilot, the following
+command applies to its review branch and uses the original beta.39 tests.
+The pilot runs the archived build script and test code. Review the revision
+before running it.
+
+```powershell
+python -B tests/rule_pilot.py ../original-results --baseline 0a345e39aacdd0a3156240bbbb98bddaf9c2af94
+```
+
+Each run builds and tests fresh temporary copies. A clean control runs first.
+A second copy records true and false observations for selected predicates,
+preserving short-circuit evaluation. Twelve independent copies each contain
+one deliberate rule change. A final clean copy checks repeatability.
+No altered executable is installed or packaged for release.
+
+Read `report.json` for revision and source hashes, check groups, duration,
+observations and the first failing assertion per change. The runner stops at
+the first failing check in each copy. The outcomes show which predicates ran,
+not how often or a project-wide coverage percentage. See `CASES` and `PROBES`
+in [the runner](tests/rule_pilot.py) for the exact expressions.
+
+* **Detected** requires the expected assertion and a matching failure report.
+  Inspect the causal connection before counting it.
+* **Survived** means the suite still passed. Try a concrete counterexample.
+  Retain a new check if the difference can affect players. Document any
+  equivalent change with reasoning for review.
+* **Inconclusive** includes a missing edit site, changed first detector,
+  timeout, build error or invalid evidence. Inspect the cause before updating
+  the expected assertion. An incomplete run exits nonzero. A partial
+  `progress.json` is never a completed report.
+
+This local pilot is advisory. No score blocks CI. Retained behavior tests
+run in the usual regression suite. Keep generated reports outside source
+control and review diagnostics before sharing them.
+
 ### Local performance checks
 
 Run the build script with -Benchmark to measure 500, 2,500 and 10,000 synthetic records with a matching catalog. The benchmark uses a temporary profile and an invisible WPF window. After warming up, it reports medians for three refreshes and seven repetitions of each search, filter and sort. The typing case applies five successive prefixes of Azure. The final three prefixes keep the same matches.
@@ -210,6 +258,67 @@ hardware or toolchain changes. Keep traces private and outside release assets.
 4. The merged release PR runs the Windows build on the exact main commit. After tests, packaging and checksum verification, Actions creates an annotated tag on that commit and publishes a GitHub prerelease with both executables, SHA-256 files, matching source, license and notices. No second version PR is opened. A manually pushed matching version tag still creates a draft only.
 
 Retrying the same merge reuses its pending proposal or matching tag. An existing tag on another commit stops publication. Existing release assets stay unchanged. Inspect any partial draft before publishing.
+
+### Rehearse verification and recovery
+
+Use a clean Windows checkout with the pinned SDK. Before a release, compare the
+tag target (peel annotated tags to the commit), workflow checkout and both
+reports. The development PR, test merge and eventual version commit have
+different identities. Require the release PR's changelog heading, product
+version and Windows file version to agree with its tag. Repeat verification
+on the actual version commit. Never use a development PR as release proof.
+
+1. Run `python -B tests/test_release.py`. This exercises local Git and stubbed
+   publication, including the success requirement on the release job.
+2. For a local rehearsal, run the commands below from the root. Use an empty
+   staging folder and a trusted earlier distribution in `../previous`. Verify
+   both earlier executable hashes against independently recorded release
+   digests before loading them. Use Windows PowerShell 5.1 in STA mode.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Test -VerifyReproducible
+if ($LASTEXITCODE) { throw 'Build failed' }
+git archive --format=zip --output=dist/DDO-Strongbox-source.zip HEAD
+if ($LASTEXITCODE) { throw 'Archive failed' }
+Copy-Item LICENSE, NOTICE.md, BRANDING.md, THIRD-PARTY-NOTICES.md -Destination dist
+python -B tests/verify_package.py dist dist HEAD
+if ($LASTEXITCODE) { throw 'Package verification failed' }
+powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File tests/rehearse_profile.ps1 -Previous ../previous
+if ($LASTEXITCODE) { throw 'Profile recovery failed' }
+```
+
+For hosted evidence, verify the downloaded artifact digests against the run.
+Extract the Windows artifact to a new folder and the separate build and
+regression reports to a second folder. Fetch the tested commit locally, then
+run `python -B tests/verify_package.py <package> <reports> <commit>`.
+Compare the nine distribution files with the workflow list. The verifier
+compares each executable to its own manifest and build report, and the
+source ZIP and notices to Git. Only run trusted packages. The profile script
+accepts `-Candidate <package>` and initializes the viewer window and profile
+readers in memory. It uses disposable settings and a saved query, exercises
+a write, restores a backup and compares hashes. Desktop interaction and
+live inventory refresh are outside this check.
+
+**Failed build or interrupted publication.** Inspect the failed run, commit,
+tag and any draft or published assets first. Automatic tagging follows build
+and checksum success. An existing tag alone cannot authorize publication.
+To rehearse a failure, use a disposable clone with no remotes, a matching
+local version tag and an empty dist folder. Temporarily rename
+`src/Viewer/View.cs` there. Run the build above with `-Tag <matching-tag>`,
+require a nonzero exit and no verified report or manifests, then restore the
+file and repeat on the unchanged tag. For a real failure, retry only the
+verified original run when the cause is resolved. Stop on conflicting targets,
+partial assets or uncertain state. Never move the tag, replace assets or
+issue another version bump as a retry. A manual tag run creates a draft.
+
+**Recover a profile.** Close Strongbox before upgrading and back up the entire
+`%LOCALAPPDATA%\VaultTrove` folder, including any custom catalog. Keep both
+verified executables from the last working release. If the upgrade fails,
+close it and retain the upgraded folder separately to preserve later edits.
+Restore the backup into an empty profile location and compare file names
+and SHA-256 values before opening the earlier viewer. Check settings, saved
+queries and views. Keep both copies until any later edits are reconciled.
+Leave the Trove inventory and DDOBuilder inputs untouched.
 
 ### Review and release automation
 
