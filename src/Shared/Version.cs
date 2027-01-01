@@ -7,6 +7,6 @@ using System.Reflection;
 [assembly: AssemblyTitle("DDO Strongbox")]
 #endif
 [assembly: AssemblyVersion("0.1.0.0")]
-[assembly: AssemblyFileVersion("0.1.0.42")]
+[assembly: AssemblyFileVersion("0.1.0.43")]
 [assembly: AssemblyInformationalVersion(Release.Version)]
-static class Release { public const string Version="0.1.0-beta.42"; }
+static class Release { public const string Version="0.1.0-beta.43"; }
