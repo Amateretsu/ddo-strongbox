@@ -1,5 +1,9 @@
 # DDO Strongbox release history
 
+## 0.1.0-beta.33
+
+- Merged pull request #12.
+
 ## 0.1.0-beta.32
 
 - Merged pull request #10.
