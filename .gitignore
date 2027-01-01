@@ -57,6 +57,8 @@
 !/tests/test_security.py
 !/tests/performance.py
 !/tests/test_performance.py
+!/tests/rule_pilot.py
+!/tests/test_rule_pilot.py
 !/security/
 !/security/scan.py
 !/security/gitleaks.toml
