@@ -66,7 +66,7 @@ partial class View {
    Action del=()=>{group.Children.Remove(r);Draw();};
    if(r.Children!=null)line.Children.Add(Group(r,depth+1,del));
    else{
-    line.Children.Add(Pick(Fields.Builder.Union(new[]{r.Field}),r.Field,157,v=>{r.Field=v;r.AccountKey=null;r.BonusType="All";r.Value="";r.Amount=null;r.Op=r.Ops()[0];Draw();}));
+    line.Children.Add(Pick(Fields.Builder.Union(new[]{r.Field}),r.Field,157,v=>{r.ChangeField(v);Draw();}));
     if(r.Effect){
      line.Children.Add(new EffectPicker(lists["Effect"],EffectCatalog.Canonical(r.Value),v=>{r.Value=v;Filter();},w.Resources));
      var types=Pick(Bonus.Types,r.BonusType,145,v=>{r.BonusType=v;Filter();});

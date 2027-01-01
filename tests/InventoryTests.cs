@@ -20,6 +20,7 @@ static class InventoryTests {
   try{
    Directory.CreateDirectory(root);
    Cache.Root=Path.Combine(root,"Trove");
+   if(!partialOnly)View.CheckFieldChanges();
    new Application();
    if(partialOnly)View.RunPartialReads(root);
    else View.RunInventoryTests(root);
@@ -54,6 +55,17 @@ partial class View {
   InventoryTests.Counts.TryGetValue(group,out int passed);
   InventoryTests.Counts[group]=passed+1;
   Console.WriteLine("PASS "+message);
+ }
+ internal static void CheckFieldChanges(){
+  Scenario("Rule field changes");
+  foreach(string field in Fields.Names){
+   var leaf=Rule.Make("Effect","Strength","at least","5","Insightful");
+   leaf.AccountKey="previous";
+   leaf.ChangeField(field);
+   string expected=field=="Effect"?"any rank":field=="Mythic boost"?"+1 / +2":"is";
+   Check(leaf.Field==field&&leaf.AccountKey==null&&leaf.BonusType=="All"&&leaf.Value==""&&
+    leaf.Amount==null&&leaf.Op==expected&&leaf.Children==null,"Reset leaf for "+field+" with "+expected);
+  }
  }
  static void CheckLocalFiles(string root){
   string file=Path.Combine(root,"nested","settings.json");
